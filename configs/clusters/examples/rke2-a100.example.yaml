@@ -1,0 +1,62 @@
+# Template for a production RKE2 GPU cluster. Copy to your PRIVATE ops repo; do not commit real
+# hostnames, registries or credentials here. Every value below is a placeholder.
+#
+# Validate offline with:  neuronix clusters validate rke2-a100.yaml
+apiVersion: neuronix.io/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: gpu-cluster-a
+  labels:
+    environment: production
+    region: REPLACE-ME
+spec:
+  adapter: kubernetes
+  environment: production
+
+  access:
+    mode: kubeconfig
+    credentialsRef: k8s-secret://neuronix-system/cluster-a-access#kubeconfig
+
+  namespaces:
+    workloads: neuronix-models
+
+  images:
+    registry: registry.REPLACE-ME.example.internal:5000   # null = pull images as named
+    pullSecrets: [regcred]
+
+  gpuClasses:
+    - name: a100-80g
+      resourceName: nvidia.com/gpu          # MIG example: nvidia.com/mig-3g.40gb
+      memoryGiB: 80
+      nodeSelector:
+        nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB   # verify the label on your nodes
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      runtimeClassName: nvidia
+      maxGpusPerReplica: 8
+
+  modelStorage:
+    artifactEndpoint: https://s3.REPLACE-ME.example.internal   # as seen FROM this cluster
+    credentialsSecret: neuronix-artifact-reader
+    cache:
+      type: emptyDir                        # emptyDir | pvc | hostPath
+      sizeLimit: 200Gi
+
+  exposure:
+    mode: service-dns                       # service-dns | ingress | gateway-api
+    # For a remote hub (hub-and-spoke), use ingress or gateway-api, for example:
+    # mode: ingress
+    # baseDomain: models-a.REPLACE-ME.example.internal
+    # ingressClassName: REPLACE-ME
+    # tls: { secretName: models-a-tls }
+    # upstreamAuth: { tokenRef: "k8s-secret://neuronix-system/cluster-a-upstream#token" }
+
+  defaults:
+    priorityClassName: null
+    extraLabels: {}
+
+  limits:
+    maxReplicasPerDeployment: 8
+    maxConcurrentDeployments: 50

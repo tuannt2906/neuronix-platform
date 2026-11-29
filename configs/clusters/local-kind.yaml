@@ -1,0 +1,32 @@
+# Local Kubernetes (kind) with a fake GPU extended resource, for end-to-end tests without GPUs.
+# See docs/development/local-environment.md (tier 2).
+apiVersion: neuronix.io/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: local-kind
+  labels:
+    environment: development
+spec:
+  adapter: kubernetes
+  environment: development
+  access:
+    mode: in-cluster
+  namespaces:
+    workloads: neuronix-models
+  gpuClasses:
+    - name: fake-gpu
+      resourceName: nvidia.com/gpu
+      memoryGiB: 24
+      nodeSelector:
+        neuronix.io/fake-gpu: "true"
+  modelStorage:
+    artifactEndpoint: http://minio.neuronix-system.svc:9000
+    credentialsSecret: neuronix-artifact-reader
+    cache:
+      type: emptyDir
+      sizeLimit: 10Gi
+  exposure:
+    mode: service-dns
+  limits:
+    maxReplicasPerDeployment: 2
+    maxConcurrentDeployments: 5

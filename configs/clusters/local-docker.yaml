@@ -1,0 +1,17 @@
+# Local development: model workloads run as containers on the developer's Docker engine.
+apiVersion: neuronix.io/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: local-docker
+  labels:
+    environment: development
+spec:
+  adapter: docker
+  environment: development
+  gpuClasses:
+    - name: cpu-mock
+      resourceName: none
+      memoryGiB: 1
+  limits:
+    maxReplicasPerDeployment: 2
+    maxConcurrentDeployments: 5

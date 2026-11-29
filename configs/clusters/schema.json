@@ -1,0 +1,603 @@
+{
+  "$defs": {
+    "Access": {
+      "additionalProperties": false,
+      "description": "How the worker reaches the cluster API.",
+      "properties": {
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "credentialsRef": {
+          "anyOf": [
+            {
+              "pattern": "^(env|file|k8s-secret)://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credentialsref"
+        },
+        "mode": {
+          "enum": [
+            "in-cluster",
+            "kubeconfig",
+            "token"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "Access",
+      "type": "object"
+    },
+    "Cache": {
+      "additionalProperties": false,
+      "properties": {
+        "hostPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hostpath"
+        },
+        "sizeLimit": {
+          "anyOf": [
+            {
+              "pattern": "^\\d+(\\.\\d+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sizelimit"
+        },
+        "storageClassName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Storageclassname"
+        },
+        "type": {
+          "default": "emptyDir",
+          "enum": [
+            "emptyDir",
+            "pvc",
+            "hostPath"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Cache",
+      "type": "object"
+    },
+    "Defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "extraAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Extraannotations",
+          "type": "object"
+        },
+        "extraLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Extralabels",
+          "type": "object"
+        },
+        "podSecurityContext": {
+          "additionalProperties": true,
+          "title": "Podsecuritycontext",
+          "type": "object"
+        },
+        "priorityClassName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Priorityclassname"
+        }
+      },
+      "title": "Defaults",
+      "type": "object"
+    },
+    "Exposure": {
+      "additionalProperties": false,
+      "properties": {
+        "baseDomain": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Basedomain"
+        },
+        "gatewayRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GatewayRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ingressClassName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ingressclassname"
+        },
+        "mode": {
+          "default": "service-dns",
+          "enum": [
+            "service-dns",
+            "ingress",
+            "gateway-api"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "tls": {
+          "$ref": "#/$defs/Tls"
+        },
+        "upstreamAuth": {
+          "$ref": "#/$defs/UpstreamAuth"
+        }
+      },
+      "title": "Exposure",
+      "type": "object"
+    },
+    "GatewayRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "namespace": {
+          "title": "Namespace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "namespace"
+      ],
+      "title": "GatewayRef",
+      "type": "object"
+    },
+    "GpuClass": {
+      "additionalProperties": false,
+      "description": "A logical GPU class mapped to physical scheduling constraints.",
+      "properties": {
+        "maxGpusPerReplica": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Maxgpusperreplica",
+          "type": "integer"
+        },
+        "memoryGiB": {
+          "exclusiveMinimum": 0,
+          "title": "Memorygib",
+          "type": "number"
+        },
+        "name": {
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "title": "Name",
+          "type": "string"
+        },
+        "nodeSelector": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Nodeselector",
+          "type": "object"
+        },
+        "resourceName": {
+          "minLength": 1,
+          "title": "Resourcename",
+          "type": "string"
+        },
+        "runtimeClassName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtimeclassname"
+        },
+        "tolerations": {
+          "items": {
+            "$ref": "#/$defs/Toleration"
+          },
+          "title": "Tolerations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "resourceName",
+        "memoryGiB"
+      ],
+      "title": "GpuClass",
+      "type": "object"
+    },
+    "Images": {
+      "additionalProperties": false,
+      "properties": {
+        "pullSecrets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Pullsecrets",
+          "type": "array"
+        },
+        "registry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Registry"
+        }
+      },
+      "title": "Images",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "maxConcurrentDeployments": {
+          "default": 50,
+          "minimum": 1,
+          "title": "Maxconcurrentdeployments",
+          "type": "integer"
+        },
+        "maxReplicasPerDeployment": {
+          "default": 8,
+          "minimum": 1,
+          "title": "Maxreplicasperdeployment",
+          "type": "integer"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "object"
+        },
+        "name": {
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Metadata",
+      "type": "object"
+    },
+    "ModelStorage": {
+      "additionalProperties": false,
+      "properties": {
+        "artifactEndpoint": {
+          "minLength": 1,
+          "title": "Artifactendpoint",
+          "type": "string"
+        },
+        "cache": {
+          "$ref": "#/$defs/Cache"
+        },
+        "credentialsSecret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credentialssecret"
+        }
+      },
+      "required": [
+        "artifactEndpoint"
+      ],
+      "title": "ModelStorage",
+      "type": "object"
+    },
+    "Namespaces": {
+      "additionalProperties": false,
+      "properties": {
+        "workloads": {
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "title": "Workloads",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workloads"
+      ],
+      "title": "Namespaces",
+      "type": "object"
+    },
+    "Spec": {
+      "additionalProperties": false,
+      "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Access"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "adapter": {
+          "enum": [
+            "kubernetes",
+            "docker",
+            "fake"
+          ],
+          "title": "Adapter",
+          "type": "string"
+        },
+        "defaults": {
+          "$ref": "#/$defs/Defaults"
+        },
+        "environment": {
+          "minLength": 1,
+          "title": "Environment",
+          "type": "string"
+        },
+        "exposure": {
+          "$ref": "#/$defs/Exposure"
+        },
+        "gpuClasses": {
+          "items": {
+            "$ref": "#/$defs/GpuClass"
+          },
+          "title": "Gpuclasses",
+          "type": "array"
+        },
+        "images": {
+          "$ref": "#/$defs/Images"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "modelStorage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelStorage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "namespaces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Namespaces"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "adapter",
+        "environment"
+      ],
+      "title": "Spec",
+      "type": "object"
+    },
+    "Tls": {
+      "additionalProperties": false,
+      "properties": {
+        "secretName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secretname"
+        }
+      },
+      "title": "Tls",
+      "type": "object"
+    },
+    "Toleration": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "anyOf": [
+            {
+              "enum": [
+                "NoSchedule",
+                "PreferNoSchedule",
+                "NoExecute"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effect"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "operator": {
+          "default": "Equal",
+          "enum": [
+            "Exists",
+            "Equal"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "tolerationSeconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerationseconds"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Toleration",
+      "type": "object"
+    },
+    "UpstreamAuth": {
+      "additionalProperties": false,
+      "properties": {
+        "tokenRef": {
+          "anyOf": [
+            {
+              "pattern": "^(env|file|k8s-secret)://\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokenref"
+        }
+      },
+      "title": "UpstreamAuth",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "neuronix.io/v1alpha1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "kind": {
+      "const": "ClusterProfile",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/Spec"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "title": "ClusterProfile",
+  "type": "object"
+}
