@@ -46,7 +46,7 @@ gantt
 - `make check` passes. Unit tests need no network.
 - CI is green on GitHub.
 
-**Status (2026-11-29): implemented and verified locally (CI not yet run), awaiting review.** Deviations from the scope above: local S3 is RustFS instead of MinIO (ADR-0016); `monitoring/ops.py` hosts the shared `/health`, `/ready`, `/metrics` routes and `monitoring/middleware.py` the request-id and metrics middleware; `jobs.max_attempts` was added to the schema; the worker also exposes Prometheus metrics on its own port. Verified on a real Docker engine: integration tests, image build, `make up`, migration cycle. Not verified: GitHub CI.
+**Status (2026-11-29): implemented and verified locally and on GitHub Actions, awaiting review.** Deviations from the scope above: local S3 is RustFS instead of MinIO (ADR-0016); `monitoring/ops.py` hosts the shared `/health`, `/ready`, `/metrics` routes and `monitoring/middleware.py` the request-id and metrics middleware; `jobs.max_attempts` was added to the schema; the worker also exposes Prometheus metrics on its own port. Verified on a real Docker engine: integration tests, image build, `make up`, migration cycle.
 
 ## Phase 2: Model management
 **Scope:** `models` and `registry` modules. Migrations for `models`, `model_versions`, `model_aliases`, `alias_targets` and `version_approvals` (schema only). API endpoints for models and versions (presigned multipart upload, finalize with checksum), hub import job (HF-compatible, token via secret ref), the `RegistryBackend` (`none` and `mlflow`) with the `registry_sync` job, and the Compose `registry` profile (MLflow). API keys plus a minimal RBAC (`platform-admin` and `developer`) on the management API, and `make bootstrap`. `examples/model-registration/`.
