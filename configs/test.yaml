@@ -1,0 +1,4 @@
+env: test
+observability:
+  log_level: WARNING
+  log_format: json

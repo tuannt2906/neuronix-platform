@@ -1,0 +1,18 @@
+# Template. Copy to your private ops repo, fill in, and mount it as NEURONIX_CONFIG_FILE.
+# Secrets are never written here: use env://, file:// or k8s-secret:// references.
+env: staging
+api:
+  docs_enabled: true
+gateway:
+  docs_enabled: true
+database:
+  dsn_ref: env://NEURONIX_DATABASE_URL
+redis:
+  url_ref: env://NEURONIX_REDIS_URL
+storage:
+  endpoint_url: https://s3.REPLACE-ME.example.internal
+  bucket: neuronix-models
+  access_key_ref: file:///var/run/secrets/neuronix/s3-access-key
+  secret_key_ref: file:///var/run/secrets/neuronix/s3-secret-key
+clusters:
+  profile_dir: /etc/neuronix/clusters

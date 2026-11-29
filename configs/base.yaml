@@ -1,0 +1,6 @@
+# Defaults shared by every environment. Placeholders and safe values only: no hosts, no secrets.
+observability:
+  log_level: INFO
+  log_format: json
+worker:
+  poll_interval_seconds: 1.0

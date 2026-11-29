@@ -1,0 +1,8 @@
+# Local development (Docker Compose). Selected with NEURONIX_CONFIG_FILE.
+env: development
+observability:
+  log_level: DEBUG
+  log_format: console
+clusters:
+  profile_files:
+    - configs/clusters/local-docker.yaml
