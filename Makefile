@@ -1,0 +1,83 @@
+# Neuronix developer entry point. Run from Linux, macOS or WSL2 (see docs/development/local-environment.md).
+# On Windows, clone inside WSL2 for speed. If the checkout is on /mnt/c anyway, the virtualenv is
+# kept in the Linux home directory so that dependency installs stay fast.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+ifneq (,$(findstring /mnt/,$(CURDIR)))
+export UV_PROJECT_ENVIRONMENT ?= $(HOME)/.venvs/neuronix-platform
+export UV_LINK_MODE ?= copy
+endif
+export PATH := $(HOME)/.local/bin:$(PATH)
+
+UV      ?= uv
+RUN     := $(UV) run --frozen
+COMPOSE := docker compose -f deploy/compose/compose.yaml $(if $(wildcard .env),--env-file .env,)
+LONG_RUNNING := postgres redis s3 api gateway worker
+PROFILES ?=
+COMPOSE_PROFILES_ARGS := $(foreach p,$(PROFILES),--profile $(p))
+
+.PHONY: help setup up down logs ps fmt lint typecheck imports test test-integration test-all \
+        check schema schema-check db-upgrade db-downgrade clean
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
+
+setup: ## Check tools, install dependencies, create .env
+	@bash scripts/setup.sh
+
+up: ## Build and start the core stack (PROFILES="registry observability" for extras)
+	@test -f .env || cp .env.example .env
+	# Name the long-running services: `--wait` fails on one-shot containers (migrate, s3-init) that exit 0.
+	$(COMPOSE) $(COMPOSE_PROFILES_ARGS) up -d --build --wait $(LONG_RUNNING)
+
+down: ## Stop the stack (data volumes are kept)
+	$(COMPOSE) $(COMPOSE_PROFILES_ARGS) down
+
+logs: ## Follow logs (SERVICE=api to filter)
+	$(COMPOSE) logs -f $(SERVICE)
+
+ps: ## Show stack status
+	$(COMPOSE) ps
+
+fmt: ## Auto-format
+	$(RUN) ruff format .
+	$(RUN) ruff check --fix .
+
+lint: ## ruff + import-linter (architecture boundaries) + schema freshness
+	$(RUN) ruff check .
+	$(RUN) ruff format --check .
+	$(RUN) lint-imports
+	$(MAKE) --no-print-directory schema-check
+
+typecheck: ## mypy
+	$(RUN) mypy
+
+test: ## Unit tests (no network, no Docker, no GPU)
+	$(RUN) pytest tests/unit tests/contract --disable-socket --allow-unix-socket -q
+
+# Ryuk (the testcontainers reaper) fails to publish its port on Docker Desktop + WSL2; the fixtures
+# stop their containers themselves. Override with TESTCONTAINERS_RYUK_DISABLED=false (CI does).
+test-integration: export TESTCONTAINERS_RYUK_DISABLED ?= true
+test-integration: ## Integration tests (needs Docker: testcontainers)
+	$(RUN) pytest tests/integration -m integration -q
+
+test-all: test test-integration ## Unit + integration
+
+check: lint typecheck test ## Fast lane, same as CI (lint + types + unit)
+
+schema: ## Regenerate configs/clusters/schema.json from the ClusterProfile model
+	$(RUN) neuronix clusters schema --output configs/clusters/schema.json
+
+schema-check:
+	@$(RUN) neuronix clusters schema --output configs/clusters/schema.json --check
+
+db-upgrade: ## Apply migrations to the database in NEURONIX_DATABASE_URL
+	$(RUN) neuronix db upgrade
+
+db-downgrade: ## Revert one migration
+	$(RUN) neuronix db downgrade
+
+clean: ## Remove caches
+	rm -rf .pytest_cache .mypy_cache .ruff_cache .hypothesis .coverage htmlcov

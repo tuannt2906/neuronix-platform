@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local environment and secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*
+*.kubeconfig
+secrets/
+*-values.local.yaml
+values-*.local.yaml
+
+# Real per-cluster configuration lives in a private ops repo, not here
+configs/clusters/*.yaml
+!configs/clusters/local-docker.yaml
+!configs/clusters/local-kind.yaml
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docker / compose data
+deploy/compose/data/

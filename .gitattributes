@@ -1,0 +1,10 @@
+# Force LF everywhere that is executed or parsed in Linux containers / WSL2.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf
+Dockerfile* text eol=lf
+*.png binary
+*.jpg binary
