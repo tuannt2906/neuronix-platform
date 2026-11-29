@@ -1,0 +1,140 @@
+# Core local stack: PostgreSQL, Redis, S3-compatible storage, migrations, api, gateway, worker.
+# Local development only: dev credentials, ports bound to 127.0.0.1.
+# Usage: `make up` (from the repo root). See docs/development/local-environment.md.
+
+name: neuronix
+
+x-neuronix: &neuronix
+  image: ${NEURONIX_IMAGE:-neuronix:dev}
+  build:
+    context: ../..
+    dockerfile: deploy/docker/Dockerfile
+  restart: unless-stopped
+  environment: &neuronix-env
+    NEURONIX_CONFIG_FILE: /app/configs/development.yaml
+    NEURONIX_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-neuronix}:${POSTGRES_PASSWORD:-neuronix}@postgres:5432/${POSTGRES_DB:-neuronix}
+    NEURONIX_REDIS_URL: redis://redis:6379/0
+    NEURONIX__API__HOST: 0.0.0.0
+    NEURONIX__GATEWAY__HOST: 0.0.0.0
+    NEURONIX__WORKER__METRICS_HOST: 0.0.0.0
+    NEURONIX__STORAGE__ENDPOINT_URL: http://s3:9000
+    NEURONIX__OBSERVABILITY__LOG_FORMAT: json
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neuronix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neuronix}
+      POSTGRES_DB: ${POSTGRES_DB:-neuronix}
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:${REDIS_PORT:-6379}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # S3-compatible object store. RustFS replaces MinIO for local development because the official
+  # MinIO community images are no longer published (ADR-0016). Any S3 server works: the platform
+  # only needs an endpoint, a bucket and credentials.
+  s3:
+    image: ${S3_IMAGE:-rustfs/rustfs:1.0.7-glibc}
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-neuronix}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-neuronix-dev-only}
+    ports:
+      - "127.0.0.1:${S3_API_PORT:-9000}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
+    volumes: [s3-data:/data]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  s3-init:
+    image: ${S3_CLI_IMAGE:-amazon/aws-cli:2.42.5}
+    depends_on:
+      s3: { condition: service_healthy }
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-neuronix}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-neuronix-dev-only}
+      AWS_DEFAULT_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:-neuronix-models}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          aws --endpoint-url http://s3:9000 s3api head-bucket --bucket "$$S3_BUCKET" 2>/dev/null && exit 0
+          aws --endpoint-url http://s3:9000 s3api create-bucket --bucket "$$S3_BUCKET" && exit 0
+          sleep 1
+        done
+        exit 1
+
+  migrate:
+    <<: *neuronix
+    restart: "no"
+    command: ["db", "upgrade"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *neuronix
+    command: ["api"]
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3-init: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  gateway:
+    <<: *neuronix
+    command: ["gateway"]
+    ports: ["127.0.0.1:${GATEWAY_PORT:-8080}:8080"]
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  worker:
+    <<: *neuronix
+    command: ["worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # The worker has no HTTP API; its metrics endpoint answers while the process is alive.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  postgres-data:
+  s3-data:
