@@ -19,7 +19,7 @@ PROFILES ?=
 COMPOSE_PROFILES_ARGS := $(foreach p,$(PROFILES),--profile $(p))
 
 .PHONY: help setup up down logs ps bootstrap fmt lint typecheck imports test test-integration test-all \
-        check schema schema-check db-upgrade db-downgrade smoke-serving helm-check clean
+        check schema schema-check db-upgrade db-downgrade smoke-serving helm-check observability-check clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
@@ -75,6 +75,9 @@ smoke-serving: ## End-to-end check of the running stack (NEURONIX_ADMIN_KEY=... 
 
 helm-check: ## Lint and render both Helm charts and validate the manifests (needs Docker)
 	@bash scripts/helm-check.sh
+
+observability-check: ## promtool on the alert rules and Prometheus config, and the Compose profile (needs Docker)
+	@bash scripts/observability-check.sh
 
 schema: ## Regenerate configs/clusters/schema.json from the ClusterProfile model
 	$(RUN) neuronix clusters schema --output configs/clusters/schema.json
