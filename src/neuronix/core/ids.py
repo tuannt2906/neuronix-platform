@@ -6,6 +6,7 @@ The prefix makes an ID self-describing in logs and API payloads.
 
 import os
 import re
+import threading
 import time
 from typing import Final, NewType
 
@@ -29,15 +30,39 @@ def _encode(value: int, length: int) -> str:
     return "".join(reversed(chars))
 
 
+_lock = threading.Lock()
+_last_ms = -1
+_last_rand = 0
+
+
 def new_ulid(*, now_ms: int | None = None, randomness: bytes | None = None) -> str:
-    """Return a 26-character ULID. ``now_ms`` and ``randomness`` exist for deterministic tests."""
-    timestamp = int(time.time() * 1000) if now_ms is None else now_ms
-    if not 0 <= timestamp < 1 << 48:
-        raise ValueError("timestamp out of ULID range")
-    rand = os.urandom(10) if randomness is None else randomness
-    if len(rand) != 10:
-        raise ValueError("ULID randomness must be exactly 10 bytes")
-    return _encode(timestamp, 10) + _encode(int.from_bytes(rand, "big"), 16)
+    """Return a 26-character ULID.
+
+    ``now_ms`` and ``randomness`` exist for deterministic tests. Without them the generator is
+    *monotonic*: IDs created in the same millisecond still sort in creation order (the random
+    part is incremented), so cursor pagination over ``id`` follows creation order.
+    """
+    global _last_ms, _last_rand
+    if randomness is not None or now_ms is not None:
+        timestamp = int(time.time() * 1000) if now_ms is None else now_ms
+        if not 0 <= timestamp < 1 << 48:
+            raise ValueError("timestamp out of ULID range")
+        rand = os.urandom(10) if randomness is None else randomness
+        if len(rand) != 10:
+            raise ValueError("ULID randomness must be exactly 10 bytes")
+        return _encode(timestamp, 10) + _encode(int.from_bytes(rand, "big"), 16)
+    with _lock:
+        timestamp = int(time.time() * 1000)
+        if timestamp <= _last_ms:  # same millisecond (or the clock stepped back)
+            timestamp = _last_ms
+            _last_rand += 1
+            if _last_rand >= 1 << 80:  # practically unreachable; roll to the next millisecond
+                timestamp += 1
+                _last_rand = int.from_bytes(os.urandom(10), "big") >> 1
+        else:
+            _last_rand = int.from_bytes(os.urandom(10), "big") >> 1  # headroom to increment
+        _last_ms = timestamp
+        return _encode(timestamp, 10) + _encode(_last_rand, 16)
 
 
 def new_id(prefix: str) -> str:

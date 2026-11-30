@@ -35,3 +35,9 @@ def test_ulid_validates_inputs() -> None:
         new_ulid(randomness=b"short")
     with pytest.raises(ValueError, match="range"):
         new_ulid(now_ms=1 << 48)
+
+
+def test_ids_are_monotonic_even_within_one_millisecond() -> None:
+    ids = [new_ulid() for _ in range(5000)]  # far more than fit in distinct milliseconds
+    assert ids == sorted(ids)
+    assert len(set(ids)) == len(ids)
