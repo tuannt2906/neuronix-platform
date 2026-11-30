@@ -1,6 +1,7 @@
 """SQL for routing: aliases, the endpoint snapshot, and usage records."""
 
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
@@ -108,16 +109,31 @@ class SqlAliasRepository:
         ).scalar()
 
 
-def snapshot_loader(session_factory: async_sessionmaker[AsyncSession]):  # type: ignore[no-untyped-def]
-    """An async callable that reads the whole routing table in one short transaction."""
+REMOTE_EXPOSURES = frozenset({"ingress", "gateway-api"})
+
+
+def snapshot_loader(  # type: ignore[no-untyped-def]
+    session_factory: async_sessionmaker[AsyncSession],
+    upstream_tokens: Mapping[str, str] | None = None,
+):
+    """An async callable that reads the whole routing table in one short transaction.
+
+    ``upstream_tokens`` maps a cluster id to the bearer token its ingress expects; it is attached
+    only to endpoints reached through a remote exposure (ingress or Gateway API), never to pod or
+    container addresses.
+    """
+    tokens = upstream_tokens or {}
 
     async def load() -> Snapshot:
         async with session_factory() as s:
             deployments = (
                 await s.execute(
-                    select(DeploymentRow.id, DeploymentRow.project_id, DeploymentRow.slug).where(
-                        DeploymentRow.state.in_(_LIVE)
-                    )
+                    select(
+                        DeploymentRow.id,
+                        DeploymentRow.project_id,
+                        DeploymentRow.slug,
+                        DeploymentRow.cluster_id,
+                    ).where(DeploymentRow.state.in_(_LIVE))
                 )
             ).all()
             endpoint_rows = (
@@ -125,13 +141,19 @@ def snapshot_loader(session_factory: async_sessionmaker[AsyncSession]):  # type:
                     select(DeploymentEndpointRow).where(DeploymentEndpointRow.ready.is_(True))
                 )
             ).scalars()
+            cluster_of = {dep_id: cluster for dep_id, _, _, cluster in deployments}
             by_dep: dict[str, list[Endpoint]] = defaultdict(list)
             for e in endpoint_rows:
+                bearer = (
+                    tokens.get(cluster_of.get(e.deployment_id, ""))
+                    if e.exposure in REMOTE_EXPOSURES
+                    else None
+                )
                 by_dep[e.deployment_id].append(
-                    Endpoint(e.id, e.deployment_id, e.url.rstrip("/"), e.served_model_name)
+                    Endpoint(e.id, e.deployment_id, e.url.rstrip("/"), e.served_model_name, bearer)
                 )
             routes: dict[tuple[str, str], ModelRoute] = {}
-            for dep_id, project_id, slug in deployments:
+            for dep_id, project_id, slug, _cluster in deployments:
                 routes[(project_id, slug)] = ModelRoute(
                     slug,
                     "least_connections",

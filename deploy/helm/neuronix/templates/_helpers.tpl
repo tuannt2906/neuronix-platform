@@ -76,6 +76,25 @@ app.kubernetes.io/component: {{ .role }}
   emptyDir: {}
 {{- end -}}
 
+{{/* Cluster credentials (kubeconfigs, upstream tokens): the worker and the gateway read them. */}}
+{{- define "neuronix.credentialMounts" -}}
+{{- range .Values.clusters.credentials }}
+- name: cluster-{{ .profile }}
+  mountPath: /etc/neuronix/clusters/{{ .profile }}
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{- define "neuronix.credentialVolumes" -}}
+{{- range .Values.clusters.credentials }}
+- name: cluster-{{ .profile }}
+  secret:
+    secretName: {{ .secretName }}
+    items:
+      - { key: {{ .key }}, path: {{ .key }} }
+{{- end }}
+{{- end -}}
+
 {{- define "neuronix.mounts" -}}
 - { name: settings, mountPath: /etc/neuronix/settings.yaml, subPath: settings.yaml, readOnly: true }
 - { name: profiles, mountPath: /etc/neuronix/profiles, readOnly: true }

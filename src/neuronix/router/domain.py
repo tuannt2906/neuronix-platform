@@ -35,6 +35,9 @@ class Endpoint:
     deployment_id: str
     url: str  # base URL, no trailing slash
     served_model_name: str
+    # Bearer token for a remote cluster's ingress (hub-and-spoke). Held in memory only and kept
+    # out of repr, so it never reaches a log line or a test failure message.
+    bearer: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True, slots=True)

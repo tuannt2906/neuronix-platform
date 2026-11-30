@@ -66,20 +66,10 @@ spec:
             {{- toYaml .Values.worker.resources | nindent 12 }}
           volumeMounts:
             {{- include "neuronix.mounts" . | nindent 12 }}
-            {{- range .Values.clusters.credentials }}
-            - name: cluster-{{ .profile }}
-              mountPath: /etc/neuronix/clusters/{{ .profile }}
-              readOnly: true
-            {{- end }}
+            {{- include "neuronix.credentialMounts" . | nindent 12 }}
       volumes:
         {{- include "neuronix.volumes" . | nindent 8 }}
-        {{- range .Values.clusters.credentials }}
-        - name: cluster-{{ .profile }}
-          secret:
-            secretName: {{ .secretName }}
-            items:
-              - { key: {{ .key }}, path: {{ .key }} }
-        {{- end }}
+        {{- include "neuronix.credentialVolumes" . | nindent 8 }}
       {{- with .Values.worker.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

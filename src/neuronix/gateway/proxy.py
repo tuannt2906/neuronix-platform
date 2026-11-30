@@ -154,7 +154,7 @@ class InferenceProxy:
                 "POST",
                 endpoint.url + path,
                 json=self._payload(body, endpoint.served_model_name, stream),
-                headers={"X-Request-ID": request_id} if request_id else None,
+                headers=self._upstream_headers(endpoint.bearer, request_id),
             )
             wait = self._cfg.first_byte_timeout if stream else self._cfg.total_timeout
             try:
@@ -180,6 +180,17 @@ class InferenceProxy:
                 f"model {model!r} is overloaded or loading", headers={"Retry-After": "5"}
             )
         raise UpstreamError(f"no endpoint of model {model!r} answered")
+
+    @staticmethod
+    def _upstream_headers(bearer: str | None, request_id: str | None) -> dict[str, str] | None:
+        """Only what the engine needs: the request id, and the spoke's token for remote clusters.
+        The client's own credentials are never forwarded."""
+        headers: dict[str, str] = {}
+        if request_id:
+            headers["X-Request-ID"] = request_id
+        if bearer:
+            headers["Authorization"] = f"Bearer {bearer}"
+        return headers or None
 
     def _payload(self, body: dict[str, Any], served_name: str, stream: bool) -> dict[str, Any]:
         payload = {**body, "model": served_name}

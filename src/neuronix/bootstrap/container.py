@@ -59,6 +59,28 @@ class _Resources:
     registry: CachedEndpointRegistry | None = None
 
 
+async def _upstream_tokens(settings: Settings, provider: SecretProvider) -> dict[str, str]:
+    """Tokens the gateway presents to remote clusters' ingresses, by cluster id.
+
+    A configured token that cannot be read stops the gateway at start: serving with routes that
+    would all answer 401 is worse than not starting.
+    """
+    from pathlib import Path
+
+    from neuronix.clusters.catalog import ClusterCatalog
+
+    catalog = ClusterCatalog.from_paths(
+        [Path(p) for p in settings.clusters.profile_files],
+        Path(settings.clusters.profile_dir) if settings.clusters.profile_dir else None,
+    )
+    tokens: dict[str, str] = {}
+    for profile in catalog.all():
+        ref = profile.spec.exposure.upstream_auth.token_ref
+        if ref and profile.spec.exposure.mode != "service-dns":
+            tokens[profile.name] = (await provider.resolve(ref)).get_secret_value()
+    return tokens
+
+
 def _need[T](resource: T | None, name: str) -> T:
     if resource is None:
         raise DependencyUnavailableError(f"{name} is not initialised")
@@ -134,7 +156,8 @@ def build_gateway_app(
             clock=clock,
             last_used_update_seconds=settings.security.last_used_update_seconds,
         )
-        registry = res.registry = CachedEndpointRegistry(snapshot_loader(sessions))
+        upstream_tokens = await _upstream_tokens(settings, provider)
+        registry = res.registry = CachedEndpointRegistry(snapshot_loader(sessions, upstream_tokens))
         router = Router(
             registry,
             CircuitBreaker(

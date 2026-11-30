@@ -498,3 +498,31 @@ async def test_clock_is_used_for_event_timestamps(make_gateway: MakeGateway) -> 
     await gw.client.post("/v1/chat/completions", json=CHAT, headers=AUTH)
     await gw.flush()
     assert gw.sink.events[0].ts == FrozenClock().now()
+
+
+# ------------------------------------------------------- the spoke's token for remote clusters
+async def test_remote_endpoints_get_the_spokes_token_and_never_the_clients_credentials(
+    make_gateway: MakeGateway,
+) -> None:
+    from neuronix.router.domain import Endpoint, ModelRoute, RouteTarget
+
+    remote = Endpoint("ep0", "dep_1", "https://spoke.example", "served", bearer="spoke-token")
+    local = Endpoint("ep1", "dep_2", "http://pod-1:8000", "served")
+    gw = make_gateway(
+        ModelRoute("remote", "round_robin", (RouteTarget("dep_1", (remote,)),)),
+        ModelRoute("local", "round_robin", (RouteTarget("dep_2", (local,)),)),
+    )
+    await gw.client.post(
+        "/v1/chat/completions",
+        json={**CHAT, "model": "remote"},
+        headers={"Authorization": "Bearer client-key"},
+    )
+    await gw.client.post(
+        "/v1/chat/completions",
+        json={**CHAT, "model": "local"},
+        headers={"Authorization": "Bearer client-key"},
+    )
+    assert gw.seen[0].headers["authorization"] == "Bearer spoke-token"
+    assert "authorization" not in gw.seen[1].headers  # in-cluster endpoints get no credentials
+    assert all("client-key" not in str(r.headers) for r in gw.seen)
+    assert "spoke-token" not in repr(remote)  # never in a log line or an assertion message

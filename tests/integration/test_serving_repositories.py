@@ -322,3 +322,39 @@ async def test_usage_is_stored_and_summarised(
         )
         [day] = await uow.usage.summary(None, NOW, NOW + timedelta(hours=1), "day")
         assert day["requests"] == 3
+
+
+async def test_the_snapshot_attaches_upstream_tokens_to_remote_endpoints_only(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await seed(sessions)
+
+    def endpoint(dep: str, exposure: str, url: str) -> EndpointRecord:
+        return EndpointRecord(f"ep_{dep}", dep, "r0", url, exposure, dep, True, NOW)
+
+    async with SqlUnitOfWork(sessions) as uow:
+        await uow.clusters.upsert(ClusterRecord("c2", "kubernetes", "prod", {}, "h2"), NOW)
+        await uow.deployments.add(deployment("dep_remote", "remote", cluster_id="c2"))
+        await uow.deployments.add(deployment("dep_home", "home", cluster_id="c1"))
+        await uow.deployments.add(deployment("dep_open", "open", cluster_id="c1"))
+        await uow.deployments.replace_endpoints(
+            "dep_remote", [endpoint("dep_remote", "ingress", "https://spoke.example/")], NOW
+        )
+        await uow.deployments.replace_endpoints(
+            "dep_home", [endpoint("dep_home", "docker", "http://nx-home-0:8000")], NOW
+        )
+        await uow.deployments.replace_endpoints(
+            "dep_open", [endpoint("dep_open", "ingress", "https://open.example")], NOW
+        )
+        await uow.commit()
+
+    snap = await snapshot_loader(sessions, {"c2": "spoke-token"})()
+
+    def only(name: str):  # type: ignore[no-untyped-def]
+        route = snap.route("prj_1", name)
+        assert route is not None
+        return route.targets[0].endpoints[0]
+
+    assert only("remote").bearer == "spoke-token"
+    assert only("home").bearer is None  # in-cluster/container endpoints never get one
+    assert only("open").bearer is None  # a remote cluster without a configured token

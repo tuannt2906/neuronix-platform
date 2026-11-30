@@ -64,8 +64,10 @@ spec:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
           volumeMounts:
             {{- include "neuronix.mounts" . | nindent 12 }}
+            {{- include "neuronix.credentialMounts" . | nindent 12 }}
       volumes:
         {{- include "neuronix.volumes" . | nindent 8 }}
+        {{- include "neuronix.credentialVolumes" . | nindent 8 }}
       {{- with .Values.gateway.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
