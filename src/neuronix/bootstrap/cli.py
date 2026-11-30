@@ -110,6 +110,32 @@ def worker() -> None:
         asyncio.run(run_worker_process(settings))
 
 
+@app.command("bootstrap-admin")
+def bootstrap_admin_command(
+    project: Annotated[str, typer.Option(help="Project slug (created if missing).")] = "default",
+    project_name: Annotated[str, typer.Option(help="Display name for a new project.")] = "Default",
+    name: Annotated[str, typer.Option(help="Name of the platform-admin principal.")] = "admin",
+) -> None:
+    """Create the first project and a platform-admin API key. The key is printed once."""
+    from neuronix.bootstrap.admin import bootstrap_admin
+
+    with _friendly_errors():
+        settings = load_settings()
+        result = asyncio.run(
+            bootstrap_admin(
+                settings,
+                EnvFileSecretProvider(),
+                project_slug=project,
+                project_name=project_name,
+                admin_name=name,
+            )
+        )
+    typer.echo(f"project:   {result.project.slug} ({result.project.id})")
+    typer.echo(f"principal: {result.principal.name} ({result.principal.id}), role platform-admin")
+    typer.echo("API key (shown once, store it now):")
+    typer.echo(result.key.full_key)
+
+
 @db_app.command("upgrade")
 def db_upgrade(revision: Annotated[str, typer.Option(help="Target revision.")] = "head") -> None:
     """Apply migrations."""

@@ -18,7 +18,7 @@ LONG_RUNNING := postgres redis s3 api gateway worker
 PROFILES ?=
 COMPOSE_PROFILES_ARGS := $(foreach p,$(PROFILES),--profile $(p))
 
-.PHONY: help setup up down logs ps fmt lint typecheck imports test test-integration test-all \
+.PHONY: help setup up down logs ps bootstrap fmt lint typecheck imports test test-integration test-all \
         check schema schema-check db-upgrade db-downgrade clean
 
 help: ## Show this help
@@ -41,6 +41,9 @@ logs: ## Follow logs (SERVICE=api to filter)
 ps: ## Show stack status
 	$(COMPOSE) ps
 
+bootstrap: ## Create the first project and a platform-admin API key (printed once)
+	$(COMPOSE) run --rm migrate bootstrap-admin
+
 fmt: ## Auto-format
 	$(RUN) ruff format .
 	$(RUN) ruff check --fix .
@@ -55,13 +58,13 @@ typecheck: ## mypy
 	$(RUN) mypy
 
 test: ## Unit tests (no network, no Docker, no GPU)
-	$(RUN) pytest tests/unit tests/contract --disable-socket --allow-unix-socket -q
+	$(RUN) pytest tests/unit tests/contract -m "not integration" --disable-socket --allow-unix-socket -q
 
 # Ryuk (the testcontainers reaper) fails to publish its port on Docker Desktop + WSL2; the fixtures
 # stop their containers themselves. Override with TESTCONTAINERS_RYUK_DISABLED=false (CI does).
 test-integration: export TESTCONTAINERS_RYUK_DISABLED ?= true
 test-integration: ## Integration tests (needs Docker: testcontainers)
-	$(RUN) pytest tests/integration -m integration -q
+	$(RUN) pytest tests/integration tests/contract -m integration -q
 
 test-all: test test-integration ## Unit + integration
 

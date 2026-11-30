@@ -40,7 +40,7 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - name: Unit tests with sockets disabled
-        run: uv run --frozen pytest tests/unit tests/contract --disable-socket --allow-unix-socket -q
+        run: uv run --frozen pytest tests/unit tests/contract -m "not integration" --disable-socket --allow-unix-socket -q
 
   integration:
     name: Integration tests (testcontainers)
@@ -51,7 +51,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      - run: uv run --frozen pytest tests/integration -m integration -q
+      - run: uv run --frozen pytest tests/integration tests/contract -m integration -q
 
   compose-smoke:
     name: Compose stack reaches healthy
