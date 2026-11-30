@@ -6,9 +6,14 @@ from typing import Annotated
 import structlog
 from fastapi import Depends, Header, Request
 
+from neuronix.deployment.clusters import ClusterService
+from neuronix.deployment.service import DeploymentService
 from neuronix.models.service import ModelService
+from neuronix.router.aliases import AliasService
+from neuronix.router.usage import UsageService
+from neuronix.runtimes.registry import RuntimeRegistry
 from neuronix.security.domain import Principal
-from neuronix.security.service import AuthService
+from neuronix.security.service import Authorizer, AuthService
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +22,13 @@ class ApiServices:
 
     auth: AuthService
     models: ModelService
+    deployments: DeploymentService
+    aliases: AliasService
+    clusters: ClusterService
+    usage: UsageService
+    runtimes: RuntimeRegistry
+    configured_engines: frozenset[str] = frozenset()
+    authorizer: Authorizer = Authorizer()  # noqa: RUF009 - stateless
 
 
 def get_services(request: Request) -> ApiServices:

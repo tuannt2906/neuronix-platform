@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from neuronix import __version__
 from neuronix.api.deps import ApiServices
 from neuronix.api.errors import register_error_handlers
-from neuronix.api.routers import access, models
+from neuronix.api.routers import access, models, serving
 from neuronix.config.settings import Settings
 from neuronix.core.health import ReadinessCheck
 from neuronix.monitoring.metrics import HttpMetrics
@@ -56,6 +56,7 @@ def create_app(
             app.state.services = services
         app.include_router(access.router)
         app.include_router(models.router)
+        app.include_router(serving.router)
     # Added last = outermost: request id is bound before metrics and routing run.
     app.add_middleware(MetricsMiddleware, metrics=metrics)
     app.add_middleware(AccessLogMiddleware)
