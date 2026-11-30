@@ -24,4 +24,22 @@ Facts and behaviours that cannot be verified on a developer machine (no GPU, no 
 | 3.7 | Time to load a real model fits `timeouts.loading_seconds` (default 1800) | Watch a large model's deployment events | pending |
 | 3.8 | The whole path with `engine=vllm` on a GPU host | Create a deployment with `engine: vllm`, a GPU class from your profile and a small model; chat and stream through the gateway (`scripts/smoke_serving.py` is the `mock` equivalent) | pending |
 
+## Phase 4: Kubernetes
+
+Everything below was verified **offline only** (a fake API server, schema validation of the rendered manifests, `helm lint` and `helm template`). Work through it in order on the first real cluster; start with the `mock` engine, then a small real model.
+
+| # | Item | How to verify | Status |
+|---|---|---|---|
+| 4.1 | The adapter's server-side apply is accepted by a real API server (field manager `neuronix-controller`, `force=true`, content type `application/apply-patch+yaml`) | `neuronix clusters validate --connect`, then deploy `engine: mock`; `kubectl get deploy,svc -n <workloads> -l app.kubernetes.io/managed-by=neuronix` | pending |
+| 4.2 | Credentials: a token kubeconfig works; a client-certificate kubeconfig works; the in-cluster mode works from the worker pod | One cluster per mode if you use them | pending (parsing unit-tested only) |
+| 4.3 | RBAC is sufficient and minimal: the Role in `neuronix-workload-cluster` allows every call the adapter makes, and `SelfSubjectAccessReview` is allowed | Deploy, scale, update and delete; watch for `403` in the controller log | pending |
+| 4.4 | GPU inventory: the node label in `nodeSelector` and the resource name (`nvidia.com/gpu` or a MIG name) match your nodes | `GET /api/v1/clusters/<id>` shows the expected totals | pending |
+| 4.5 | The model-fetcher init container pulls weights from your S3 with the `neuronix-artifact-reader` Secret (keys `S3_ACCESS_KEY`, `S3_SECRET_KEY`) | Deploy a real model; `kubectl logs <pod> -c model-fetcher` | pending |
+| 4.6 | Pod Security: the workloads namespace allows your engine image (many need root or extra capabilities); `shm` is large enough | `kubectl describe pod`; relax `namespace.podSecurity` only per cluster | pending |
+| 4.7 | `preStop: sleep 5` works (the engine image has `sleep`) and `terminationGracePeriodSeconds` covers a drain | Delete a deployment while streaming; no cut streams | pending |
+| 4.8 | `hostPath` cache reuse across pods on one node; `pvc` is **not supported** (rejected) | Redeploy the same model on the same node; the second start skips the download | pending |
+| 4.9 | Remote exposure (`ingress`, `gateway-api`): host names resolve, TLS works, streaming is not buffered or cut (timeouts above `gateway.idle_timeout_seconds`) | Call a deployment through the edge with `curl -N` | pending; the upstream auth token is not enforced yet (Phase 6) |
+| 4.10 | Chart: the migration hook runs before the pods start; the secret exists beforehand; `networkPolicy.enabled` works with your CNI; HPA needs metrics-server; `ServiceMonitor`/`PodMonitor` need the Operator CRDs; Gateway API CRDs for `edge.mode: gatewayApi` | `helm install`, then check each feature you enable | pending |
+| 4.11 | kind end to end (`kind-fake-gpu.sh`, `e2e.yml`) and the image/chart build workflow | Not built in this phase | **not done** |
+
 (Later phases append their own sections.)

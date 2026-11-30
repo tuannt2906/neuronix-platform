@@ -138,10 +138,12 @@ spec:
 |---|---|---|---|
 | `fake` | 1 | In-memory | Scriptable outcomes (`schedule_after`, `fail_with`) for unit and reconciler tests |
 | `docker` | 3 | Docker Engine API (socket or `DOCKER_HOST`) | Dev and single GPU host. Runs one container per replica on a user network. GPU through device requests. Endpoints use container DNS. **Not HA. Not for multi-tenant production.** |
-| `kubernetes` | 4 | Kubernetes API (async client, verify the library in Phase 4) | Works for vanilla K8s, RKE2, k3s and kind. Uses server-side apply with field manager `neuronix-controller` |
+| `kubernetes` | 4 | Kubernetes API over `httpx` (no client library: five operations are all it needs) | Works for vanilla K8s, RKE2, k3s and kind. Server-side apply with field manager `neuronix-controller`. Credentials: in-cluster service account or a token/client-certificate kubeconfig (exec plugins are rejected) |
 | `agent` | Post-v1 | Pull-based agent in the spoke | For firewalled spokes. Same contract |
 
 ### 5.1 Objects rendered by the `kubernetes` adapter
+
+*As implemented in Phase 4:* objects are named `nx-<deployment-id>` (a slug is unique per project, not per cluster); endpoints come from the pods' IPs (`service-dns`) or one stable URL (remote modes) instead of EndpointSlices; the adapter does not create NetworkPolicies or PodMonitors (the workload-cluster chart offers the NetworkPolicies); `modelStorage.cache.type: pvc` is rejected; `HTTPRoute` and `Ingress` hosts are `<name>.<baseDomain>`. The rendered manifests validate against the Kubernetes 1.31 schemas.
 
 | Object | Purpose |
 |---|---|
@@ -198,7 +200,7 @@ helm upgrade --install neuronix oci://<registry>/charts/neuronix \
 | `api`, `gateway`, `worker` | Replicas, resources, HPA, PDB, nodeSelector |
 | `edge.mode` | `ingress` (with `className`, `hosts`, `tls`) or `gatewayApi` (with `parentRefs`, `hostnames`) or `none` |
 | `externalDatabase.dsnSecretRef`, `externalRedis.urlSecretRef`, `objectStorage.*` | External stateful dependencies, as secret refs |
-| `postgresql.enabled`, `redis.enabled`, `minio.enabled` | Dev-only bundled sub-charts. They are `false` in `values-production.yaml` |
+| `postgresql.enabled`, `redis.enabled`, `minio.enabled` | **Not implemented**: this release bundles no sub-charts; PostgreSQL, Redis and S3 are always external (`secrets.*`, `storage.*`) |
 | `clusters.profiles` | Inline cluster profiles rendered into a ConfigMap. Real values come from the ops repo |
 | `clusters.inCluster.enabled` | Register the hosting cluster itself (T1) using the worker's own ServiceAccount |
 | `monitoring.serviceMonitor.enabled`, `monitoring.dashboards.enabled` | Prometheus Operator integration, if present |
@@ -209,7 +211,7 @@ helm upgrade --install neuronix oci://<registry>/charts/neuronix \
 
 1. **Prerequisites on the target.** Kubernetes or RKE2, NVIDIA GPU Operator (driver, device plugin, GFD, DCGM exporter), a default StorageClass if a `pvc` cache is used, and an ingress or Gateway API controller if `exposure` is not `service-dns`.
 2. `helm install neuronix-workload-cluster deploy/helm/neuronix-workload-cluster -n neuronix-models --create-namespace -f <ops>/clusters/<name>/workload-values.yaml`
-3. Create the credentials for the controller ServiceAccount (a token-based kubeconfig). Store them as a Secret in the hub, for example `k8s-secret://neuronix-system/<name>-access#kubeconfig`.
+3. Create the credentials for the controller ServiceAccount (a token-based kubeconfig). Store them as a Secret in the hub and mount it into the worker (`clusters.credentials` in the chart); the profile refers to the mounted file with `credentialsRef: file:///etc/neuronix/clusters/<name>/kubeconfig`. See [install.md](install.md).
 4. Create the artifact-reader Secret in the target's workloads namespace.
 5. Write `<ops>/clusters/<name>/profile.yaml` from `configs/clusters/examples/rke2-a100.example.yaml`.
 6. `neuronix clusters validate <profile.yaml>` checks the schema. With `--connect`, it also checks reachability, RBAC (`SelfSubjectAccessReview`), that the namespace exists, that the GPU resource is visible on nodes and that the CRDs it needs are present.

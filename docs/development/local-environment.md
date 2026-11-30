@@ -25,7 +25,7 @@
 |---|---|---|---|---|
 | **0 Unit** | `make test` | pytest with in-memory fakes, sockets disabled | `fake` | implemented |
 | **1 Compose** | `make up` | postgres, redis, s3, migrate, api, gateway, worker | `docker` | implemented; `make smoke-serving` runs the whole serving path on it |
-| **2 Local K8s** | `make kind-up && make e2e` | kind, Helm chart, fake `nvidia.com/gpu` capacity, mock pods | `kubernetes` | Phase 4 |
+| **2 Local K8s** | `make kind-up && make e2e` | kind, Helm chart, fake `nvidia.com/gpu` capacity, mock pods | `kubernetes` | adapter and charts verified offline (`make helm-check`); the kind e2e is **not built yet** |
 | **3 Real GPU** | a GPU host or cluster | real vLLM | `docker` or `kubernetes` | adapter implemented; **needs a GPU host to verify** |
 
 The Compose services:
@@ -51,6 +51,7 @@ Later profiles add `registry` (MLflow), `observability` (Prometheus, Grafana, Lo
 | `check` | `lint` + `typecheck` + `test`, the same as CI's fast lane |
 | `schema` | Regenerate `configs/clusters/schema.json` |
 | `db-upgrade` / `db-downgrade` | Run migrations against `NEURONIX_DATABASE_URL` |
+| `helm-check` | Lint and render both Helm charts and validate the manifests with kubeconform (throwaway containers; needs Docker) |
 | `smoke-serving` | End-to-end check of a running stack: upload, deploy, chat and stream, usage, delete (`NEURONIX_ADMIN_KEY=... make smoke-serving`) |
 
 ## Notes and gotchas

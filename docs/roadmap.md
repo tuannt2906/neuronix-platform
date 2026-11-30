@@ -75,6 +75,7 @@ gantt
 - With a GPU host, the same flow works with `engine=vllm` on the `docker` adapter (optional at this gate).
 
 ## Phase 4: Kubernetes integration
+**Status (2026-11-30): the code and charts are done and verified offline; nothing has run on a real cluster.** Done: the `kubernetes` adapter (server-side apply over `httpx`, in-cluster and kubeconfig access, observation into the normalised conditions, endpoints, GPU inventory; tested against a fake API server, in the shared adapter contract suite and through the reconciler; its manifests validate against the Kubernetes 1.31 schemas), the `model-fetcher` init container, `neuronix clusters validate --connect`, the `neuronix` and `neuronix-workload-cluster` Helm charts (lint, render of every overlay and optional feature, kubeconform: `make helm-check`) and [install.md](deployment/install.md). **Not done here, needs a cluster or CI:** kind, `kind-fake-gpu.sh` and the `e2e.yml` workflow; `build.yml` (image, Trivy, SBOM, GHCR, chart OCI); the bundled dev sub-charts; the real RKE2/GPU run. [server-verification.md](operations/server-verification.md) lists the checks in order.
 **Scope:**
 - The `kubernetes` cluster adapter (render, apply, observe, endpoints, inventory; choose the client library).
 - The `model-fetcher` init container.
