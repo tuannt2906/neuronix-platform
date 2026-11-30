@@ -172,7 +172,7 @@ async def build_services(
             },
         )
     if factory is None:
-        default_factory = DefaultClusterFactory(fetcher=fetcher)
+        default_factory = DefaultClusterFactory(fetcher=fetcher, secrets=provider)
         closers.append(default_factory)
         factory = default_factory
     if serving_http is None:

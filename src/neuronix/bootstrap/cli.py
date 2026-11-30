@@ -221,9 +221,16 @@ def db_current() -> None:
 @clusters_app.command("validate")
 def clusters_validate(
     files: Annotated[list[Path], typer.Argument(help="Cluster profile YAML files.")],
+    connect: Annotated[
+        bool,
+        typer.Option(
+            "--connect", help="Also reach the cluster: credentials, permissions, GPU inventory."
+        ),
+    ] = False,
 ) -> None:
-    """Validate cluster profile files against the schema (offline; no cluster access)."""
+    """Validate cluster profile files against the schema; with --connect, also check the cluster."""
     failed = False
+    profiles = []
     for path in files:
         try:
             profile = load_profile(path)
@@ -231,7 +238,22 @@ def clusters_validate(
             failed = True
             typer.echo(f"FAIL {exc.message}", err=True)
         else:
+            profiles.append(profile)
             typer.echo(f"OK   {path} ({profile.name}, adapter={profile.spec.adapter})")
+    if connect and profiles:
+        from neuronix.bootstrap.cluster_check import check_profile
+        from neuronix.clusters.factory import DefaultClusterFactory
+
+        async def run() -> list[str]:
+            factory = DefaultClusterFactory(secrets=EnvFileSecretProvider())
+            try:
+                return [line for p in profiles for line in await check_profile(p, factory)]
+            finally:
+                await factory.aclose()
+
+        for line in asyncio.run(run()):
+            typer.echo(line, err=line.startswith("FAIL"))
+            failed = failed or line.startswith("FAIL")
     if failed:
         raise typer.Exit(1)
 
