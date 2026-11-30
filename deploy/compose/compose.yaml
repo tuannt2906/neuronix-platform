@@ -122,6 +122,7 @@ services:
     command: ["gateway"]
     ports: ["127.0.0.1:${GATEWAY_PORT:-8080}:8080"]
     depends_on:
+      migrate: { condition: service_completed_successfully }  # the gateway reads keys and routes
       redis: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
@@ -135,6 +136,12 @@ services:
     command: ["worker"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    # The docker cluster adapter starts model containers through the host's Docker engine.
+    # Development only: access to the socket is root-equivalent on the host. If the socket is not
+    # readable by group 0 on your machine, set DOCKER_GID to the group that owns it.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    group_add: ["${DOCKER_GID:-0}"]
     healthcheck:
       # The worker has no HTTP API; its metrics endpoint answers while the process is alive.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=2)"]

@@ -8,3 +8,12 @@ clusters:
     - configs/clusters/local-docker.yaml
 hub:
   endpoint_url: https://huggingface.co
+runtimes:
+  # Image names are configuration, not defaults (pin what you verified). Locally the platform image
+  # itself provides the mock engine (`neuronix mock-runtime`) and the model fetcher.
+  mock:
+    repository: neuronix
+    tag: dev
+  fetcher:
+    repository: neuronix
+    tag: dev

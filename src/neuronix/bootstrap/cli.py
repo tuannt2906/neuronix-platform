@@ -110,6 +110,61 @@ def worker() -> None:
         asyncio.run(run_worker_process(settings))
 
 
+@app.command("mock-runtime")
+def mock_runtime() -> None:
+    """Run the mock inference server (configured by MOCK_* environment variables)."""
+    import os
+
+    from neuronix.runtimes.mock.server import MockConfig, build_mock_app
+
+    configure_logging(
+        level="INFO",
+        fmt="json"
+        if os.environ.get("NEURONIX__OBSERVABILITY__LOG_FORMAT") == "json"
+        else "console",
+        service="mock-runtime",
+    )
+    config = MockConfig.from_env()
+    uvicorn.run(
+        build_mock_app(config),
+        host="0.0.0.0",  # noqa: S104 - inside the container network
+        port=int(os.environ.get("MOCK_PORT", "8000")),
+        log_config=None,
+        access_log=False,
+    )
+
+
+@app.command("model-fetch")
+def model_fetch(
+    uri: Annotated[str, typer.Argument(help="s3://bucket/prefix/ of the model version.")],
+    dest: Annotated[Path, typer.Argument(help="Directory to download into.")],
+    digest: Annotated[
+        str, typer.Option(help="Artifact digest; skips the download if present.")
+    ] = "",
+) -> None:
+    """Download a model version's artifacts (used as the engine's init container)."""
+    from neuronix.registry.fetch import fetch_model
+
+    with _friendly_errors():
+        settings = load_settings()
+        st = settings.storage
+        provider = EnvFileSecretProvider()
+        if not (st.endpoint_url and st.access_key_ref and st.secret_key_ref):
+            raise typer.BadParameter("storage endpoint and credentials must be configured")
+        access = asyncio.run(provider.resolve(st.access_key_ref)).get_secret_value()
+        secret = asyncio.run(provider.resolve(st.secret_key_ref)).get_secret_value()
+        count = fetch_model(
+            uri,
+            dest,
+            endpoint_url=st.endpoint_url,
+            access_key=access,
+            secret_key=secret,
+            region=st.region,
+            digest=digest or None,
+        )
+    typer.echo(f"fetched {count} file(s) into {dest}" if count else "already up to date")
+
+
 @app.command("bootstrap-admin")
 def bootstrap_admin_command(
     project: Annotated[str, typer.Option(help="Project slug (created if missing).")] = "default",

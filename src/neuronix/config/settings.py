@@ -87,6 +87,22 @@ class SecuritySettings(_Section):
     last_used_update_seconds: int = Field(default=60, ge=1)
 
 
+class RuntimeImage(_Section):
+    """An engine image. Pin the tag you verified; there is deliberately no default."""
+
+    repository: str
+    tag: str
+    command: list[str] = Field(default_factory=list)  # empty: the adapter's default entrypoint
+
+
+class RuntimesSettings(_Section):
+    mock: RuntimeImage | None = None
+    fetcher: RuntimeImage | None = None  # the platform image: runs `neuronix model-fetch`
+    vllm: RuntimeImage | None = None
+    sglang: RuntimeImage | None = None
+    triton: RuntimeImage | None = None
+
+
 class ApiSettings(_Section):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
@@ -97,6 +113,26 @@ class GatewaySettings(_Section):
     host: str = "127.0.0.1"
     port: int = Field(default=8080, ge=1, le=65535)
     docs_enabled: bool = True
+    connect_timeout_seconds: float = Field(default=5.0, gt=0)
+    first_byte_timeout_seconds: float = Field(default=120.0, gt=0)  # TTFT for streams
+    idle_timeout_seconds: float = Field(default=60.0, gt=0)  # between stream chunks
+    request_timeout_seconds: float = Field(default=600.0, gt=0)  # total, non-stream
+    max_body_mib: int = Field(default=16, ge=1, le=512)
+    max_retries: int = Field(default=2, ge=0, le=5)  # only before the first byte is sent
+    inject_stream_usage: bool = True
+    default_rpm: int = Field(default=0, ge=0)  # requests per minute per key; 0 = unlimited
+    limiter_fail_open: bool = False  # when Redis is down: serve (True) or refuse (False)
+    auth_cache_seconds: float = Field(default=30.0, ge=0)
+    router_refresh_seconds: float = Field(default=5.0, gt=0)
+    breaker_failures: int = Field(default=5, ge=1)
+    breaker_cooldown_seconds: float = Field(default=30.0, gt=0)
+
+
+class ControllerSettings(_Section):
+    resync_seconds: float = Field(default=5.0, gt=0)
+    cluster_sync_seconds: float = Field(default=60.0, gt=0)
+    concurrency: int = Field(default=8, ge=1, le=64)
+    serving_check_timeout_seconds: float = Field(default=5.0, gt=0)
 
 
 class WorkerSettings(_Section):
@@ -191,11 +227,13 @@ class Settings(BaseSettings):
     redis: RedisSettings = Field(default_factory=RedisSettings)
     storage: ObjectStorageSettings = Field(default_factory=ObjectStorageSettings)
     registry: RegistrySettings = Field(default_factory=RegistrySettings)
+    runtimes: RuntimesSettings = Field(default_factory=RuntimesSettings)
     hub: HubSettings = Field(default_factory=HubSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     api: ApiSettings = Field(default_factory=ApiSettings)
     gateway: GatewaySettings = Field(default_factory=GatewaySettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
+    controller: ControllerSettings = Field(default_factory=ControllerSettings)
     clusters: ClusterSourceSettings = Field(default_factory=ClusterSourceSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
 
