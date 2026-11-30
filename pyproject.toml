@@ -19,6 +19,7 @@ dependencies = [
     "typer>=0.12",
     "pyyaml>=6.0",
     "prometheus-client>=0.20",
+    "boto3>=1.44.15",
 ]
 
 [project.scripts]
@@ -86,7 +87,7 @@ module = ["neuronix.*.domain", "neuronix.*.ports", "neuronix.core.*", "neuronix.
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["alembic.*", "testcontainers.*", "prometheus_client.*"]
+module = ["alembic.*", "testcontainers.*", "prometheus_client.*", "boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -148,7 +149,8 @@ type = "forbidden"
 source_modules = ["neuronix.api", "neuronix.gateway"]
 forbidden_modules = [
     "neuronix.database", "neuronix.workers", "neuronix.bootstrap",
-    "sqlalchemy", "asyncpg",
+    "neuronix.registry.adapters", "neuronix.models.adapters", "neuronix.workers.adapters",
+    "sqlalchemy", "asyncpg", "boto3",
 ]
 
 [[tool.importlinter.contracts]]
@@ -168,5 +170,27 @@ type = "forbidden"
 source_modules = [
     "neuronix.core", "neuronix.config", "neuronix.api", "neuronix.gateway",
     "neuronix.workers", "neuronix.clusters", "neuronix.monitoring",
+    "neuronix.models", "neuronix.security", "neuronix.registry",
 ]
 forbidden_modules = ["neuronix.database.orm"]
+
+[[tool.importlinter.contracts]]
+name = "security, registry and models avoid entrypoints and persistence"
+type = "forbidden"
+source_modules = ["neuronix.security", "neuronix.registry", "neuronix.models"]
+forbidden_modules = [
+    "neuronix.api", "neuronix.gateway", "neuronix.bootstrap", "neuronix.database",
+    "neuronix.workers.adapters", "sqlalchemy", "asyncpg", "fastapi", "starlette",
+]
+
+[[tool.importlinter.contracts]]
+name = "security and registry sit below models"
+type = "forbidden"
+source_modules = ["neuronix.security", "neuronix.registry"]
+forbidden_modules = ["neuronix.models"]
+
+[[tool.importlinter.contracts]]
+name = "domain modules of security, registry and models stay free of I/O libraries"
+type = "forbidden"
+source_modules = ["neuronix.security.domain", "neuronix.registry.domain", "neuronix.models.domain"]
+forbidden_modules = ["boto3", "botocore", "httpx", "redis"]
