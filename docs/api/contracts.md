@@ -107,6 +107,8 @@ Request bodies are passed through to the engine with three changes: the `model` 
 | 504 | `upstream_timeout` | A TTFT, idle or total timeout fired |
 
 
+Phase 3 implements the deployment, cluster, GPU, engine, alias, usage and metrics endpoints above and the inference endpoints of the next section. Known gaps: `GET /api/v1/gpu/resources` reports allocation but `utilization` is `null` until a metrics source exists (Phase 5); `/v1/embeddings` is routed by name and not yet restricted to `task=embedding` deployments; only an RPM limit exists (no TPM or concurrency quota).
+
 ## 5. Upload protocol (implemented in Phase 2)
 
 Artifacts never pass through the API process. The client announces its files, receives presigned

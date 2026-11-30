@@ -24,9 +24,9 @@
 | Tier | Command | What runs | Cluster adapter | Status |
 |---|---|---|---|---|
 | **0 Unit** | `make test` | pytest with in-memory fakes, sockets disabled | `fake` | implemented |
-| **1 Compose** | `make up` | postgres, redis, s3, migrate, api, gateway, worker | `docker` (Phase 3) | implemented (stack); adapter in Phase 3 |
+| **1 Compose** | `make up` | postgres, redis, s3, migrate, api, gateway, worker | `docker` | implemented; `make smoke-serving` runs the whole serving path on it |
 | **2 Local K8s** | `make kind-up && make e2e` | kind, Helm chart, fake `nvidia.com/gpu` capacity, mock pods | `kubernetes` | Phase 4 |
-| **3 Real GPU** | `make up PROFILES=gpu` or a GPU cluster | real vLLM | `docker` or `kubernetes` | Phase 3 onwards |
+| **3 Real GPU** | a GPU host or cluster | real vLLM | `docker` or `kubernetes` | adapter implemented; **needs a GPU host to verify** |
 
 The Compose services:
 
@@ -51,6 +51,7 @@ Later profiles add `registry` (MLflow), `observability` (Prometheus, Grafana, Lo
 | `check` | `lint` + `typecheck` + `test`, the same as CI's fast lane |
 | `schema` | Regenerate `configs/clusters/schema.json` |
 | `db-upgrade` / `db-downgrade` | Run migrations against `NEURONIX_DATABASE_URL` |
+| `smoke-serving` | End-to-end check of a running stack: upload, deploy, chat and stream, usage, delete (`NEURONIX_ADMIN_KEY=... make smoke-serving`) |
 
 ## Notes and gotchas
 
@@ -63,9 +64,11 @@ Later profiles add `registry` (MLflow), `observability` (Prometheus, Grafana, Lo
 
 - `.env` holds local-only values (ports, dev credentials). `configs/development.yaml` is selected by `NEURONIX_CONFIG_FILE` in Compose.
 - A misspelled `NEURONIX__...` variable is an error, not a silent no-op.
-- `configs/clusters/local-docker.yaml` is the profile for the `docker` adapter (Phase 3).
+- `configs/clusters/local-docker.yaml` is the profile for the `docker` adapter. Model containers join the Compose network `neuronix_default`, so the gateway reaches them by container name. The worker mounts `/var/run/docker.sock` to start them (development only: the socket is root-equivalent on the host; set `DOCKER_GID` if group 0 cannot read it).
+- `runtimes.*` in `configs/development.yaml` names the engine images. The local `mock` engine and the model fetcher are the platform image itself (`neuronix:dev`, built by `make up`); there are deliberately no defaults for real engines (pin what you verified).
+- The first deployment on a fresh database works before the worker's first cluster sync: the API records the declared cluster profile itself.
 
-## Mock runtime (Phase 3)
+## Mock runtime
 
 A real HTTP server speaking the OpenAI API, so the gateway, router and controller cannot tell it from an engine. It serves chat (SSE and non-SSE), completions and deterministic embeddings, exposes vLLM-style metric names, and injects behaviour through parameters: `ttft_ms`, `tpot_ms`, `output_tokens`, `startup_delay_s` (simulates `LOADING`), `fail_rate`/`fail_mode` (`500`, `503`, `hang`, `disconnect_mid_stream`) and `crash_after_s`. It makes the failure-recovery tests of spec §9 possible without GPUs.
 

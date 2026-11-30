@@ -56,6 +56,8 @@ gantt
 **Exit (DoD: register a model, artifacts in MinIO, migrations work):** register a model, upload a multi-file artifact through the CLI or example script, see the objects in MinIO and the version `ready`. With the `registry` profile, the version appears in MLflow. Deleting a version that is in use returns 409 (tested with a fake deployment row).
 
 ## Phase 3: Inference serving (no GPU required, plus a vLLM adapter)
+**Status (2026-11-30): implemented and verified locally; the vLLM adapter and anything GPU-related are not verified.** 512 unit and 51 integration tests; the whole path also ran on a real Docker engine (`make smoke-serving`: upload, `PENDING` to `READY`, chat and streaming through the gateway, usage in Postgres, drain and delete), and the official OpenAI SDK streams through the gateway in an integration test. Not done in this phase: the Compose `gpu` profile and `examples/` (the scripted equivalents are `scripts/smoke_serving.py` and the integration tests), TPM and concurrency quotas (Phase 5), embedding-task enforcement at the gateway. [server-verification.md](operations/server-verification.md) lists everything that needs a GPU or a cluster.
+
 **Scope:**
 - `runtimes`: base, `mock` (adapter and server) and `vllm` (adapter, golden tests, flags verified against the pinned image).
 - `clusters`: the port, the `fake` and `docker` adapters, and the contract test suite.
