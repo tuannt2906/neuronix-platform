@@ -41,6 +41,18 @@ class InferenceMetrics:
         self.inflight = Gauge(
             "neuronix_inflight_requests", "Requests being served", ["model"], registry=registry
         )
+        self.quota_rejections = Counter(
+            "neuronix_quota_rejections_total",
+            "Requests refused by a quota",
+            ["kind"],
+            registry=registry,
+        )
+        self.auth_rejections = Counter(
+            "neuronix_gateway_auth_rejections_total",
+            "Requests refused for authentication or permission reasons",
+            ["code"],
+            registry=registry,
+        )
         self.upstream_errors = Counter(
             "neuronix_upstream_errors_total",
             "Failures talking to model endpoints",

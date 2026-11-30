@@ -14,7 +14,7 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,6 +33,7 @@ from neuronix.security.domain import Principal
 _log = get_logger(__name__)
 _RETRYABLE_STATUS = frozenset({502, 503, 504})
 CANCELLED = 499  # nginx convention: the client went away
+Settle = Callable[[int], Awaitable[None]]  # called once with the request's total tokens
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,7 @@ class _Accounting:
     completion_tokens: int = 0
     estimated: bool = False
     events_seen: int = 0
+    settle: Settle | None = None
 
 
 def _usage_of(obj: Any) -> tuple[int, int] | None:
@@ -101,9 +103,10 @@ class InferenceProxy:
         body: dict[str, Any],
         model: str,
         request_id: str | None,
+        settle: Settle | None = None,
     ) -> Response:
         stream = bool(body.get("stream"))
-        acct = _Accounting(time.monotonic(), model, endpoint, principal, request_id)
+        acct = _Accounting(time.monotonic(), model, endpoint, principal, request_id, settle=settle)
         try:
             lease, upstream = await self._open(
                 principal, model, path, body, stream, request_id, acct
@@ -314,6 +317,19 @@ class InferenceProxy:
             ttft_ms=int(acct.ttft * 1000) if acct.ttft is not None else None,
             request_id=acct.request_id,
         )
-        task = asyncio.get_running_loop().create_task(self._usage.emit(event))
+        self._spawn(self._usage.emit(event))
+        if acct.settle is not None:  # quotas: add the real tokens, free the concurrency slot
+            self._spawn(acct.settle(acct.prompt_tokens + acct.completion_tokens))
+
+    def _spawn(self, work: Awaitable[None]) -> None:
+        task = asyncio.get_running_loop().create_task(_swallow(work))
         self._background.add(task)
         task.add_done_callback(self._background.discard)
+
+
+async def _swallow(work: Awaitable[None]) -> None:
+    """Background bookkeeping must never raise into the event loop."""
+    try:
+        await work
+    except Exception:
+        _log.warning("request_bookkeeping_failed")

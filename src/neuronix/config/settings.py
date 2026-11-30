@@ -121,6 +121,10 @@ class GatewaySettings(_Section):
     max_retries: int = Field(default=2, ge=0, le=5)  # only before the first byte is sent
     inject_stream_usage: bool = True
     default_rpm: int = Field(default=0, ge=0)  # requests per minute per key; 0 = unlimited
+    default_tpm: int = Field(default=0, ge=0)  # tokens per minute per key; 0 = unlimited
+    default_concurrency: int = Field(
+        default=0, ge=0
+    )  # simultaneous requests per key; 0 = unlimited
     limiter_fail_open: bool = False  # when Redis is down: serve (True) or refuse (False)
     auth_cache_seconds: float = Field(default=30.0, ge=0)
     router_refresh_seconds: float = Field(default=5.0, gt=0)

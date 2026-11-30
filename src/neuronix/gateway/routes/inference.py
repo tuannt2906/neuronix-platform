@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from neuronix.core.context import current_request_id
-from neuronix.core.errors import InvalidRequestError, RequestTooLargeError
+from neuronix.core.errors import InvalidRequestError, RateLimitedError, RequestTooLargeError
 from neuronix.gateway.deps import CurrentPrincipal, GatewayServices, Services
 
 router = APIRouter(tags=["inference"])
@@ -35,21 +35,53 @@ async def _read_json(request: Request, limit: int) -> dict[str, Any]:
 async def _handle(
     request: Request, services: GatewayServices, principal: Any, endpoint: str, path: str
 ) -> Response:
-    rpm = (principal.rate_limit_rpm or services.default_rpm) if principal.key_id else 0
-    if rpm:
-        await services.limiter.check(principal.key_id, rpm)
-    body = await _read_json(request, services.max_body_bytes)
-    model = body.get("model")
-    if not isinstance(model, str) or not model:
-        raise InvalidRequestError("'model' is required", code="invalid_request")
-    return await services.proxy.forward(
-        principal=principal,
-        endpoint=endpoint,
-        path=path,
-        body=body,
-        model=model,
-        request_id=current_request_id(),
-    )
+    key = principal.key_id or ""
+    rpm = (principal.rate_limit_rpm or services.default_rpm) if key else 0
+    tpm = (principal.tpm_limit or services.default_tpm) if key else 0
+    concurrency = (principal.concurrency_limit or services.default_concurrency) if key else 0
+    limiter = services.limiter
+    slot = ""
+    settled = False
+
+    async def settle(tokens: int) -> None:
+        """Runs once, however the request ends: record its tokens, free its slot."""
+        nonlocal settled
+        if settled:
+            return
+        settled = True
+        if tpm:
+            await limiter.add_tokens(key, tokens)
+        if concurrency and slot:
+            await limiter.release(key, slot)
+
+    try:
+        if rpm:
+            await limiter.check(key, rpm)
+        if tpm:
+            await limiter.check_tokens(key, tpm)
+        if concurrency:
+            slot = await limiter.acquire(key, concurrency, services.slot_ttl_seconds)
+    except RateLimitedError as exc:
+        if services.metrics is not None:
+            services.metrics.quota_rejections.labels(exc.code).inc()
+        raise
+    try:
+        body = await _read_json(request, services.max_body_bytes)
+        model = body.get("model")
+        if not isinstance(model, str) or not model:
+            raise InvalidRequestError("'model' is required", code="invalid_request")
+        return await services.proxy.forward(
+            principal=principal,
+            endpoint=endpoint,
+            path=path,
+            body=body,
+            model=model,
+            request_id=current_request_id(),
+            settle=settle if (tpm or concurrency) else None,
+        )
+    except BaseException:
+        await settle(0)  # a no-op when the proxy already settled
+        raise
 
 
 @router.post("/v1/chat/completions")

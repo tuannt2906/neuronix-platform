@@ -113,6 +113,8 @@ async def make_gateway() -> AsyncIterator[Callable[..., Gateway]]:
         config: ProxyConfig | None = None,
         limiter: RateLimiter | None = None,
         default_rpm: int = 0,
+        default_tpm: int = 0,
+        default_concurrency: int = 0,
         breaker: CircuitBreaker | None = None,
         max_body_bytes: int = 1024 * 1024,
         auth: FixedAuth | None = None,
@@ -153,6 +155,10 @@ async def make_gateway() -> AsyncIterator[Callable[..., Gateway]]:
             proxy=proxy,
             limiter=limiter or NoLimiter(),
             default_rpm=default_rpm,
+            default_tpm=default_tpm,
+            default_concurrency=default_concurrency,
+            slot_ttl_seconds=30,
+            metrics=metrics,
             max_body_bytes=max_body_bytes,
         )
         app = create_app(settings=Settings(), readiness_checks={}, services=services)

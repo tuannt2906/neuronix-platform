@@ -144,6 +144,7 @@ def build_gateway_app(
             timeout=httpx.Timeout(gw.request_timeout_seconds, connect=gw.connect_timeout_seconds),
             limits=httpx.Limits(max_connections=2000, max_keepalive_connections=200),
         )
+        inference_metrics = InferenceMetrics(metrics.registry)
         proxy = InferenceProxy(
             router=router,
             client=client,
@@ -155,7 +156,7 @@ def build_gateway_app(
                 inject_stream_usage=gw.inject_stream_usage,
             ),
             usage=RedisUsageStream(res.redis),
-            metrics=InferenceMetrics(metrics.registry),
+            metrics=inference_metrics,
             clock=clock,
         )
         app.state.gateway = GatewayServices(
@@ -165,6 +166,10 @@ def build_gateway_app(
             proxy=proxy,
             limiter=RedisRateLimiter(res.redis, fail_open=gw.limiter_fail_open),
             default_rpm=gw.default_rpm,
+            default_tpm=gw.default_tpm,
+            default_concurrency=gw.default_concurrency,
+            slot_ttl_seconds=gw.request_timeout_seconds + 60,
+            metrics=inference_metrics,
             max_body_bytes=gw.max_body_mib * 1024 * 1024,
         )
         stop = asyncio.Event()

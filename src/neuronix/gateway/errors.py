@@ -47,6 +47,11 @@ def openai_error(
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(PlatformError)
     async def platform_error(request: Request, exc: PlatformError) -> JSONResponse:
+        services = getattr(request.app.state, "gateway", None)
+        metrics = getattr(services, "metrics", None)
+        if metrics is not None and exc.code in ("invalid_api_key", "permission_denied"):
+            # a metric, not a database row: the volume of rejections is attacker-controlled
+            metrics.auth_rejections.labels(exc.code).inc()
         response = openai_error(request, status=exc.http_status, message=exc.message, code=exc.code)
         response.headers.update(exc.headers)
         if exc.http_status == 401:

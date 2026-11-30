@@ -483,3 +483,26 @@ async def test_the_openai_sdk_streams_through_the_gateway(platform: Platform) ->
     finally:
         server.should_exit = True
         await task
+
+
+async def test_a_key_quota_set_through_the_api_is_enforced_by_the_gateway(
+    platform: Platform,
+) -> None:
+    p = platform
+    model_id, _ = await make_ready_version(p)
+    await bring_up(p, await deploy(p, model_id))
+    created = await p.api.post(
+        "/api/v1/api-keys", headers=p.admin, json={"name": "limited", "quota": {"rpm": 1}}
+    )
+    assert created.status_code == 201
+    limited = {"Authorization": f"Bearer {created.json()['key']}"}
+
+    first = await p.gateway.post("/v1/chat/completions", json=CHAT, headers=limited)
+    second = await p.gateway.post("/v1/chat/completions", json=CHAT, headers=limited)
+    assert first.status_code == 200
+    assert (second.status_code, second.json()["error"]["code"]) == (429, "rate_limit_exceeded")
+    assert int(second.headers["retry-after"]) >= 1
+    # other keys are unaffected
+    assert (
+        await p.gateway.post("/v1/chat/completions", json=CHAT, headers=p.admin)
+    ).status_code == 200
