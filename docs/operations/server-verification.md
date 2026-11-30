@@ -58,4 +58,17 @@ Everything below was verified **offline only** (a fake API server, schema valida
 | 5.9 | TLS everywhere users connect (ingress or Gateway), and `Retry-After`/streaming survive your edge | `curl -N` through the edge | pending |
 | 5.10 | Not built: log shipping (Loki, Alloy), OpenTelemetry tracing, GPU utilisation in `GET /api/v1/gpu/resources` | | **not done** |
 
+## Phase 6: hardening and multi-cluster
+
+| # | Item | How to verify | Status |
+|---|---|---|---|
+| 6.1 | Hub-and-spoke: the hub presents `Authorization: Bearer <upstreamAuth.tokenRef>` to remote clusters (ingress or Gateway API exposure). **The spoke must reject requests without it**: Neuronix does not configure that (use an ingress auth middleware or the Gateway's policy) | `curl` a model endpoint on the spoke without and with the token | gateway side tested; spoke side **not built** |
+| 6.2 | The gateway can read the token file (`clusters.credentials` mounts it into the gateway as well as the worker) | Start the gateway; it refuses to start if a configured token cannot be read | pending |
+| 6.3 | Two real clusters: an alias with `priority` fails over when one cluster is killed; traffic returns when it recovers | Phase 6 exit drill; watch `scripts/loadtest.py` | tested with fakes only |
+| 6.4 | Load baselines (requests/s, p95 latency, TTFT, tokens/s) for the `mock` engine and for a real model, with the hardware recorded | `scripts/loadtest.py` against the stack | **not done** |
+| 6.5 | The recovery drills in `docs/operations/runbooks.md` (leader kill, engine pod kill, Redis down, PostgreSQL failover, cluster loss) | Run each and compare with the expected outcome | **not done** |
+| 6.6 | Rolling update handover on Kubernetes: no failed request while a template change rolls; `serving_generation` changes only when the new pods serve | Update a running deployment under load | pending (logic unit-tested) |
+| 6.7 | Backup and restore of PostgreSQL with `pg_dump`/`pg_restore` as written in the runbook; the controller reconverges afterwards | Restore into a scratch database, point a worker at it | pending |
+| 6.8 | Not built: model replica autoscaling (KEDA or a custom metrics adapter), OIDC login, image and chart signing (cosign), separation of duties for approvals | | **not done** |
+
 (Later phases append their own sections.)

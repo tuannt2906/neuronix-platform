@@ -66,6 +66,27 @@ After a restore, point the three roles at the restored database. The controller 
 
 Usage goes gateway, Redis stream `neuronix:usage`, worker consumer, `usage_records`. A growing stream means the worker consumer is down or the database is rejecting rows (check the worker log for `usage_event_dropped`). The stream is capped (about 200 000 events), so a long outage can lose the oldest. Usage events are dropped rather than failing a request when Redis is unavailable.
 
+## Promote a model version to production
+
+1. Deploy and test the version on a non-production cluster (its `environment` is not in `approvals.required_environments`).
+2. A project admin approves it: `POST /api/v1/models/{model_id}/versions/{version}/approvals {"environment": "production"}`. The decision is audited (`version.approved`). `decision: "rejected"` blocks it; deciding again replaces the earlier decision.
+3. Create the deployment on the production cluster. Without an approval the API answers `422 approval_required`. Existing deployments are not re-checked when an approval is withdrawn: delete or update the deployment as well.
+
+There is no separation of duties yet: whoever holds `project-admin` may approve a version they uploaded.
+
+## High availability and drills
+
+| Role | Replicas | What happens when one dies |
+|---|---|---|
+| api, gateway | 2 or more (chart defaults; the gateway scales with its HPA) | The load balancer stops sending to the pod. In-flight streams on that pod are cut; clients retry. The gateway keeps no per-request state outside Redis (quotas) and Postgres |
+| worker | 2 or more | One holds a Postgres advisory lock (leader election) and reconciles deployments, syncs clusters and runs jobs; if it dies another takes over within `worker.leader_retry_seconds`. Reconciliation is level-triggered, so a missed pass costs at most one `controller.resync_seconds` |
+| Redis | 1 (external) | Quotas and usage events stop. Keys without quotas keep working; keys with quotas get 503 unless `gateway.limiter_fail_open` is true; usage events are dropped, never blocking a request |
+| PostgreSQL | external, with your own HA | Authentication and routing refresh fail. The gateway keeps routing with its last endpoint snapshot (`neuronix_*` readiness reports the database as failed), new authentications fail after the auth cache expires |
+| a model endpoint | per deployment | The proxy retries another endpoint before the first byte and opens a circuit breaker after repeated failures; the controller withdraws the endpoint when the replica stops serving |
+| a whole cluster | per alias | Give an alias targets in two clusters with the `priority` policy: traffic fails over to the second (covered by `test_a_priority_alias_fails_over_between_two_clusters`). If the controller can still see the cluster's API it withdraws the endpoints; if it cannot, the proxy's retry and circuit breaker do the work |
+
+Rehearse these before relying on them, and record what you see: kill the leader worker pod; kill an engine pod during a stream; stop Redis; fail over PostgreSQL; make one cluster unreachable. `scripts/loadtest.py` running in a second terminal makes the effect visible (`refused_429`, status counts, latency percentiles). The expected outcomes are in the table above; none of these drills has been run on real infrastructure yet.
+
 ## Alerts
 
 `deploy/observability/prometheus/rules/neuronix.rules.yml` (check with `make observability-check`). Thresholds are starting points: record your own baselines with the load test (`scripts/loadtest.py`) before paging anyone.

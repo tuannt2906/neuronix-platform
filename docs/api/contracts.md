@@ -29,7 +29,7 @@ Spec endpoints are kept as they are. Additions are marked **+**.
 | **+** POST | `/api/v1/models/{model_id}/versions/{version}/uploads` | developer | Returns presigned multipart URLs |
 | **+** POST | `/api/v1/models/{model_id}/versions/{version}/uploads/{upload_id}/complete` | developer | Verifies the upload and sets `ready` |
 | **+** POST | `/api/v1/models/{model_id}/versions/{version}/import` | developer | Hub import. Returns `202` with a job reference |
-| **+** POST | `/api/v1/models/{model_id}/versions/{version}/approvals` | project-admin / platform-admin | Phase 6 |
+| **+** POST/GET | `/api/v1/models/{model_id}/versions/{version}/approvals` | project-admin / platform-admin (GET: viewer) | `{"environment": "production", "decision": "approved\|rejected"}`. A deployment to a cluster whose `environment` is in `approvals.required_environments` (default `production`) is refused with `422 approval_required` unless the version is approved for it |
 | POST | `/api/v1/deployments` | developer | Returns `202`, state `PENDING` |
 | GET | `/api/v1/deployments` | viewer | Filters: `state`, `cluster`, `model` |
 | GET | `/api/v1/deployments/{deployment_id}` | viewer | Includes state, reason, endpoints and the last 20 events |
