@@ -21,6 +21,13 @@ EXPECTED_TABLES = {
     "model_versions",
     "model_uploads",
     "version_approvals",
+    "clusters",
+    "deployments",
+    "deployment_events",
+    "deployment_endpoints",
+    "model_aliases",
+    "alias_targets",
+    "usage_records",
 }
 
 

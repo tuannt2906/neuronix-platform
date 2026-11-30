@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from neuronix.database.orm import ModelRow, ModelUploadRow, ModelVersionRow
+from neuronix.database.orm import DeploymentRow, ModelRow, ModelUploadRow, ModelVersionRow
 from neuronix.models.domain import (
     Model,
     ModelVersion,
@@ -199,7 +199,17 @@ class SqlVersionRepository:
         )
 
     async def in_use(self, version_ids: list[str]) -> list[str]:
-        return []  # replaced in Phase 3, when deployments exist
+        if not version_ids:
+            return []
+        rows = await self._s.execute(
+            select(DeploymentRow.model_version_id)
+            .where(
+                DeploymentRow.model_version_id.in_(version_ids),
+                DeploymentRow.state != "TERMINATED",
+            )
+            .distinct()
+        )
+        return sorted(rows.scalars())
 
 
 def _session(row: ModelUploadRow | None) -> UploadSession | None:

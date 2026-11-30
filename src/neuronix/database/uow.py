@@ -11,6 +11,7 @@ from neuronix.database.repositories.catalog import (
     SqlVersionRepository,
 )
 from neuronix.database.repositories.jobs import SqlJobRepository
+from neuronix.database.repositories.routing import SqlAliasRepository, SqlUsageRepository
 from neuronix.database.repositories.security import (
     SqlApiKeyRepository,
     SqlAuditRepository,
@@ -18,6 +19,7 @@ from neuronix.database.repositories.security import (
     SqlProjectRepository,
     SqlRoleBindingRepository,
 )
+from neuronix.database.repositories.serving import SqlClusterRepository, SqlDeploymentRepository
 
 
 class SqlUnitOfWork:
@@ -32,6 +34,10 @@ class SqlUnitOfWork:
     models: SqlModelRepository
     versions: SqlVersionRepository
     uploads: SqlUploadRepository
+    deployments: SqlDeploymentRepository
+    clusters: SqlClusterRepository
+    aliases: SqlAliasRepository
+    usage: SqlUsageRepository
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -48,6 +54,10 @@ class SqlUnitOfWork:
         self.models = SqlModelRepository(s)
         self.versions = SqlVersionRepository(s)
         self.uploads = SqlUploadRepository(s)
+        self.deployments = SqlDeploymentRepository(s)
+        self.clusters = SqlClusterRepository(s)
+        self.aliases = SqlAliasRepository(s)
+        self.usage = SqlUsageRepository(s)
         return self
 
     async def __aexit__(
