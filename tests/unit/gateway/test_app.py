@@ -54,12 +54,6 @@ async def test_not_ready_when_redis_down() -> None:
     assert r.json()["checks"] == {"redis": "failed"}
 
 
-async def test_models_list_is_empty_openai_shape(client: httpx.AsyncClient) -> None:
-    r = await client.get("/v1/models")
-    assert r.status_code == 200
-    assert r.json() == {"object": "list", "data": []}
-
-
 async def test_errors_use_openai_shape(client: httpx.AsyncClient) -> None:
     r = await client.get("/v1/nothing", headers={"X-Request-ID": "rid-9"})
     assert r.status_code == 404

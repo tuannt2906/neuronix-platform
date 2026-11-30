@@ -8,8 +8,9 @@ from fastapi import FastAPI
 from neuronix import __version__
 from neuronix.config.settings import Settings
 from neuronix.core.health import ReadinessCheck
+from neuronix.gateway.deps import GatewayServices
 from neuronix.gateway.errors import register_error_handlers
-from neuronix.gateway.routes import models
+from neuronix.gateway.routes import inference
 from neuronix.monitoring.metrics import HttpMetrics
 from neuronix.monitoring.middleware import (
     AccessLogMiddleware,
@@ -27,6 +28,8 @@ def create_app(
     readiness_checks: Mapping[str, ReadinessCheck],
     metrics: HttpMetrics | None = None,
     lifespan: Lifespan | None = None,
+    services: GatewayServices | None = None,
+    inference_routes: bool = False,
 ) -> FastAPI:
     metrics = metrics or HttpMetrics("gateway")
     docs = settings.gateway.docs_enabled
@@ -46,7 +49,10 @@ def create_app(
             readiness_timeout_seconds=settings.observability.readiness_timeout_seconds,
         )
     )
-    app.include_router(models.router)
+    if services is not None:
+        app.state.gateway = services
+    if services is not None or inference_routes:
+        app.include_router(inference.router)
     app.add_middleware(MetricsMiddleware, metrics=metrics)
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIdMiddleware)
