@@ -17,7 +17,7 @@ jobs:
     name: Lint, types, architecture
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -34,7 +34,7 @@ jobs:
     name: Unit tests (no network)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -46,7 +46,7 @@ jobs:
     name: Integration tests (testcontainers)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -57,7 +57,7 @@ jobs:
     name: Compose stack reaches healthy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cp .env.example .env
       - name: Build and start the core stack
         run: docker compose -f deploy/compose/compose.yaml --env-file .env up -d --build --wait postgres redis s3 api gateway worker
@@ -78,7 +78,7 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # The CLI scans the whole history on every run. gitleaks-action derives a commit range from
