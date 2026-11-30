@@ -330,7 +330,26 @@ def _fake_adapter() -> tuple[ClusterAdapter, Callable[[str], None]]:
     return adapter, lambda name: adapter.run("dep_1", scheduled=2, running=2, ready=2)
 
 
-@pytest.fixture(params=[_docker_adapter, _fake_adapter], ids=["docker", "fake"])
+def _kube_adapter() -> tuple[ClusterAdapter, Callable[[str], None]]:
+    from tests.fakes.kube_api import FakeKubeApi
+    from tests.unit.clusters.test_kubernetes_render import FETCHER
+    from tests.unit.clusters.test_kubernetes_render import profile as kube_profile
+
+    from neuronix.clusters.adapters.kubernetes import KubeApi, KubernetesClusterAdapter
+
+    kube = FakeKubeApi()
+    adapter = KubernetesClusterAdapter(
+        kube_profile(),
+        KubeApi(httpx.AsyncClient(transport=kube.transport(), base_url="https://k8s")),
+        fetcher_image=FETCHER,
+    )
+    ips = iter(range(1, 250))
+    return adapter, lambda name: kube.add_pod("dep_1", name, ip=f"10.0.0.{next(ips)}")
+
+
+@pytest.fixture(
+    params=[_docker_adapter, _fake_adapter, _kube_adapter], ids=["docker", "fake", "kubernetes"]
+)
 def contract(request: pytest.FixtureRequest) -> tuple[ClusterAdapter, Callable[[str], None]]:
     return request.param()  # type: ignore[no-any-return]
 
