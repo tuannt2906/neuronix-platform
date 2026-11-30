@@ -1,0 +1,19 @@
+Neuronix {{ .Chart.AppVersion }} installed as release "{{ .Release.Name }}".
+
+1. Create the first administrator (the key is printed once):
+   kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "neuronix.fullname" . }}-api -- neuronix bootstrap-admin
+
+2. Reach the services:
+{{- if eq .Values.edge.mode "none" }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "neuronix.fullname" . }}-api 8000:8000
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "neuronix.fullname" . }}-gateway 8080:8080
+{{- else }}
+   api:     {{ .Values.edge.hosts.api | default "(not exposed)" }}
+   gateway: {{ .Values.edge.hosts.gateway | default "(not exposed)" }}
+{{- end }}
+
+3. Check the cluster profiles with GET /api/v1/clusters; each should report status "ready".
+{{- if not .Values.clusters.profiles }}
+
+WARNING: no cluster profiles are configured, so models cannot be deployed yet (clusters.profiles).
+{{- end }}

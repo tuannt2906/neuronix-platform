@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "neuronix-workload-cluster chart values",
+  "type": "object",
+  "required": ["namespace", "controller"],
+  "properties": {
+    "namespace": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
+        "create": { "type": "boolean" },
+        "labels": { "type": "object" },
+        "podSecurity": {
+          "type": "object",
+          "properties": {
+            "enforce": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+            "warn": { "type": "string", "enum": ["privileged", "baseline", "restricted"] }
+          }
+        }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "properties": {
+        "serviceAccount": {
+          "type": "object",
+          "properties": { "create": { "type": "boolean" }, "name": { "type": "string" } }
+        },
+        "tokenSecret": {
+          "type": "object",
+          "properties": { "create": { "type": "boolean" }, "name": { "type": "string" } }
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "name"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["ServiceAccount", "User", "Group"] },
+              "name": { "type": "string" },
+              "namespace": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "artifactReader": {
+      "type": "object",
+      "properties": {
+        "secretName": { "type": "string" },
+        "create": { "type": "boolean" },
+        "accessKey": { "type": "string" },
+        "secretKey": { "type": "string" }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "monitoringNamespace": { "type": "string" },
+        "enginePort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    }
+  }
+}

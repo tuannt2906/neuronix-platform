@@ -1,0 +1,18 @@
+# Staging overlay. Every REPLACE-ME is a placeholder: copy this file to your ops repository.
+env: staging
+image:
+  repository: registry.REPLACE-ME.example.internal/neuronix
+  tag: ""                     # set to the version under test (or a digest)
+imagePullSecrets: [{ name: regcred }]
+secrets:
+  existingSecret: neuronix-secrets
+storage:
+  endpointUrl: https://s3.REPLACE-ME.example.internal
+  publicEndpointUrl: https://s3.REPLACE-ME.example.internal
+edge:
+  mode: ingress
+  hosts: { api: api.staging.REPLACE-ME.example.internal, gateway: llm.staging.REPLACE-ME.example.internal }
+  ingress: { className: REPLACE-ME, tls: [{ secretName: neuronix-staging-tls, hosts: [api.staging.REPLACE-ME.example.internal, llm.staging.REPLACE-ME.example.internal] }] }
+gateway:
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 4, targetCPUUtilizationPercentage: 70 }
+networkPolicy: { enabled: true, allowFromNamespaces: [REPLACE-ME-ingress-namespace] }

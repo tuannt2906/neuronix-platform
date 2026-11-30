@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "neuronix chart values",
+  "type": "object",
+  "required": ["image", "secrets", "storage"],
+  "properties": {
+    "env": { "type": "string", "enum": ["development", "staging", "production", "test"] },
+    "image": {
+      "type": "object",
+      "required": ["repository"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array", "items": { "type": "object", "required": ["name"] } },
+    "config": { "type": "object" },
+    "secrets": {
+      "type": "object",
+      "required": ["existingSecret", "keys"],
+      "properties": {
+        "existingSecret": { "type": "string", "minLength": 1 },
+        "keys": {
+          "type": "object",
+          "required": ["databaseUrl", "redisUrl", "apiKeyPepper", "s3AccessKey", "s3SecretKey"],
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "hubTokenKey": { "type": "string" },
+        "mlflowTokenKey": { "type": "string" }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": ["bucket"],
+      "properties": {
+        "endpointUrl": { "type": "string" },
+        "publicEndpointUrl": { "type": "string" },
+        "bucket": { "type": "string", "minLength": 1 },
+        "region": { "type": "string" },
+        "partSizeMib": { "type": "integer", "minimum": 5 }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "properties": {
+        "backend": { "type": "string", "enum": ["none", "mlflow"] },
+        "mlflowTrackingUri": { "type": "string" }
+      }
+    },
+    "runtimes": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "null" },
+          {
+            "type": "object",
+            "required": ["repository", "tag"],
+            "properties": {
+              "repository": { "type": "string", "minLength": 1 },
+              "tag": { "type": "string", "minLength": 1 },
+              "command": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        ]
+      }
+    },
+    "clusters": {
+      "type": "object",
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["apiVersion", "kind", "metadata", "spec"],
+            "properties": {
+              "apiVersion": { "const": "neuronix.io/v1alpha1" },
+              "kind": { "const": "ClusterProfile" }
+            }
+          }
+        },
+        "credentials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["profile", "secretName", "key"],
+            "additionalProperties": false,
+            "properties": {
+              "profile": { "type": "string" },
+              "secretName": { "type": "string" },
+              "key": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "api": { "$ref": "#/definitions/role" },
+    "gateway": { "$ref": "#/definitions/role" },
+    "worker": { "$ref": "#/definitions/role" },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["none", "ingress", "gatewayApi"] },
+        "hosts": {
+          "type": "object",
+          "properties": { "api": { "type": "string" }, "gateway": { "type": "string" } }
+        }
+      }
+    },
+    "migrations": { "type": "object", "properties": { "hook": { "type": "boolean" } } },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "allowFromNamespaces": { "type": "array", "items": { "type": "string" } },
+        "monitoringNamespace": { "type": "string" }
+      }
+    }
+  },
+  "definitions": {
+    "role": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 0 },
+        "resources": { "type": "object" }
+      }
+    }
+  }
+}

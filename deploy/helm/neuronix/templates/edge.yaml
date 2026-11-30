@@ -1,0 +1,61 @@
+{{- /* How users reach the api and the gateway: an Ingress, Gateway API routes, or nothing. */ -}}
+{{- $fullname := include "neuronix.fullname" . -}}
+{{- if eq .Values.edge.mode "ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "neuronix.labels" . | nindent 4 }}
+  {{- with .Values.edge.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.edge.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.edge.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- with .Values.edge.hosts.api }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $fullname }}-api, port: { name: http } } }
+    {{- end }}
+    {{- with .Values.edge.hosts.gateway }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $fullname }}-gateway, port: { name: http } } }
+    {{- end }}
+{{- else if eq .Values.edge.mode "gatewayApi" }}
+{{- range $role, $port := dict "api" 8000 "gateway" 8080 }}
+{{- $host := index $.Values.edge.hosts $role }}
+{{- if $host }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-{{ $role }}
+  labels:
+    {{- include "neuronix.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    {{- toYaml $.Values.edge.gatewayApi.parentRefs | nindent 4 }}
+  hostnames: [{{ $host | quote }}]
+  rules:
+    - backendRefs:
+        - { name: {{ $fullname }}-{{ $role }}, port: {{ $port }} }
+      # Streaming responses must not be cut by the edge.
+      timeouts: { request: 0s }
+{{- end }}
+{{- end }}
+{{- end }}

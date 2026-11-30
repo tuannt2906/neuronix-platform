@@ -15,7 +15,7 @@ spec:
 
   access:
     mode: kubeconfig
-    credentialsRef: k8s-secret://neuronix-system/cluster-a-access#kubeconfig
+    credentialsRef: file:///etc/neuronix/clusters/gpu-cluster-a/kubeconfig   # mounted from a Secret by the chart (clusters.credentials)
 
   namespaces:
     workloads: neuronix-models
@@ -51,7 +51,7 @@ spec:
     # baseDomain: models-a.REPLACE-ME.example.internal
     # ingressClassName: REPLACE-ME
     # tls: { secretName: models-a-tls }
-    # upstreamAuth: { tokenRef: "k8s-secret://neuronix-system/cluster-a-upstream#token" }
+    # upstreamAuth: { tokenRef: "file:///etc/neuronix/clusters/gpu-cluster-a/upstream-token" }
 
   defaults:
     priorityClassName: null

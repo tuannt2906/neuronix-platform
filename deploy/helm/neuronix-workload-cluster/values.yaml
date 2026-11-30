@@ -1,0 +1,42 @@
+# Installed ONCE per target cluster, in the cluster that will run the models. It creates the
+# workloads namespace and gives the Neuronix controller exactly the access it needs there:
+# a namespaced Role (no cluster-admin) and read-only access to nodes for GPU inventory.
+
+namespace:
+  name: neuronix-models
+  # true: this chart creates the Namespace (with the Pod Security labels below). Leave false when
+  # you install with `helm install -n neuronix-models --create-namespace`.
+  create: false
+  labels: {}
+  # Pod Security Admission level for the namespace. Some engine images need more than `baseline`;
+  # relax it here, per cluster, only if you must.
+  podSecurity: { enforce: baseline, warn: restricted }
+
+# Who may manage workloads in the namespace.
+controller:
+  # Create a ServiceAccount whose token the hub's worker uses (a remote hub, hub-and-spoke).
+  serviceAccount: { create: true, name: neuronix-controller }
+  # Long-lived token Secret for that ServiceAccount (Kubernetes >= 1.24 does not create one).
+  # Build the kubeconfig for the hub from it; see docs/deployment/install.md.
+  tokenSecret: { create: true, name: neuronix-controller-token }
+  # Or grant the same access to an EXISTING subject, for example the worker of a Neuronix release
+  # in this same cluster (then the hub's cluster profile uses access.mode: in-cluster).
+  subjects: []                  # - { kind: ServiceAccount, name: neuronix-worker, namespace: neuronix-system }
+
+# Optional: create the Secret the model-fetcher init container reads (keys S3_ACCESS_KEY and
+# S3_SECRET_KEY). Prefer creating it out of band (External Secrets, Sealed Secrets, SOPS): values
+# files should not hold credentials.
+artifactReader:
+  secretName: neuronix-artifact-reader
+  create: false
+  accessKey: ""
+  secretKey: ""
+
+# Ingress to model pods: only the gateway (and optionally monitoring) may call them.
+networkPolicy:
+  enabled: false
+  gateway:                      # where the inference gateway runs, as seen from this cluster
+    namespaceSelector: {}       # e.g. { matchLabels: { kubernetes.io/metadata.name: neuronix-system } }
+    podSelector: {}             # e.g. { matchLabels: { app.kubernetes.io/component: gateway } }
+  monitoringNamespace: ""
+  enginePort: 8000

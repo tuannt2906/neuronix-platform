@@ -1,0 +1,7 @@
+apiVersion: v2
+name: neuronix-workload-cluster
+description: Prepares a Kubernetes or RKE2 cluster to run Neuronix model workloads (namespace and least-privilege access for the controller)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"

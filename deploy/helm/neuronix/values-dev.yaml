@@ -1,0 +1,35 @@
+# Development overlay (a laptop cluster such as kind). Database, Redis and S3 are NOT bundled:
+# point these at services you run yourself (for example `helm install` of the vendors' own charts).
+env: development
+image:
+  repository: neuronix
+  tag: dev
+  pullPolicy: IfNotPresent     # `kind load docker-image neuronix:dev`
+secrets:
+  existingSecret: neuronix-secrets
+storage:
+  endpointUrl: http://s3.neuronix-system.svc:9000
+  publicEndpointUrl: http://localhost:9000
+api: { replicas: 1, pdb: { enabled: false } }
+gateway: { replicas: 1, pdb: { enabled: false } }
+worker: { replicas: 1 }
+runtimes:
+  mock: { repository: neuronix, tag: dev }
+  fetcher: { repository: neuronix, tag: dev }
+clusters:
+  profiles:
+    - apiVersion: neuronix.io/v1alpha1
+      kind: ClusterProfile
+      metadata: { name: local-kind, labels: { environment: development } }
+      spec:
+        adapter: kubernetes
+        environment: development
+        access: { mode: in-cluster }
+        namespaces: { workloads: neuronix-models }
+        gpuClasses:
+          - { name: cpu-mock, resourceName: none, memoryGiB: 1 }
+        modelStorage:
+          artifactEndpoint: http://s3.neuronix-system.svc:9000
+          credentialsSecret: neuronix-artifact-reader
+        exposure: { mode: service-dns }
+        limits: { maxReplicasPerDeployment: 2, maxConcurrentDeployments: 5 }

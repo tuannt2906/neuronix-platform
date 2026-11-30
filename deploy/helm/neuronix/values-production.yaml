@@ -1,0 +1,36 @@
+# Production overlay. Every REPLACE-ME is a placeholder: copy this file to your PRIVATE ops
+# repository and fill it in there. External PostgreSQL, Redis and S3 are required; secrets come from
+# an existing Secret (External Secrets, Sealed Secrets or SOPS), never from values.
+env: production
+image:
+  repository: registry.REPLACE-ME.example.internal/neuronix
+  tag: ""                     # pin a version or an image digest
+imagePullSecrets: [{ name: regcred }]
+secrets:
+  existingSecret: neuronix-secrets
+storage:
+  endpointUrl: https://s3.REPLACE-ME.example.internal
+  publicEndpointUrl: https://s3.REPLACE-ME.example.internal
+api: { replicas: 3 }
+worker: { replicas: 2 }
+gateway:
+  replicas: 3
+  resources: { requests: { cpu: "1", memory: 512Mi }, limits: { memory: 2Gi } }
+  autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 20, targetCPUUtilizationPercentage: 65 }
+edge:
+  mode: ingress
+  hosts: { api: api.REPLACE-ME.example.internal, gateway: llm.REPLACE-ME.example.internal }
+  ingress:
+    className: REPLACE-ME
+    annotations: {}
+    tls: [{ secretName: neuronix-tls, hosts: [api.REPLACE-ME.example.internal, llm.REPLACE-ME.example.internal] }]
+networkPolicy: { enabled: true, allowFromNamespaces: [REPLACE-ME-ingress-namespace], monitoringNamespace: monitoring }
+monitoring: { serviceMonitor: { enabled: true } }
+# Cluster profiles and engine images belong in the ops repository overlay (see
+# configs/clusters/examples/rke2-a100.example.yaml), for example:
+# runtimes:
+#   vllm: { repository: vllm/vllm-openai, tag: <the tag you verified> }
+#   fetcher: { repository: registry.REPLACE-ME.example.internal/neuronix, tag: <same as image.tag> }
+# clusters:
+#   profiles: [ <ClusterProfile documents> ]
+#   credentials: [ { profile: gpu-cluster-a, secretName: cluster-a-access, key: kubeconfig } ]

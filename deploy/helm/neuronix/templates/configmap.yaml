@@ -1,0 +1,53 @@
+{{- /* Settings file: non-secret configuration plus references to secrets (env://...). */ -}}
+{{- $storage := dict
+      "endpoint_url" .Values.storage.endpointUrl
+      "bucket" .Values.storage.bucket
+      "region" .Values.storage.region
+      "part_size_mib" .Values.storage.partSizeMib
+      "access_key_ref" "env://S3_ACCESS_KEY"
+      "secret_key_ref" "env://S3_SECRET_KEY" -}}
+{{- if .Values.storage.publicEndpointUrl }}{{ $_ := set $storage "public_endpoint_url" .Values.storage.publicEndpointUrl }}{{ end -}}
+{{- $registry := dict "backend" .Values.registry.backend -}}
+{{- if eq .Values.registry.backend "mlflow" }}
+{{- $_ := set $registry "mlflow_tracking_uri" .Values.registry.mlflowTrackingUri }}
+{{- if .Values.secrets.mlflowTokenKey }}{{ $_ := set $registry "mlflow_token_ref" "env://MLFLOW_TOKEN" }}{{ end }}
+{{- end -}}
+{{- $hub := dict -}}
+{{- if .Values.hub.endpointUrl }}{{ $_ := set $hub "endpoint_url" .Values.hub.endpointUrl }}{{ end -}}
+{{- if .Values.secrets.hubTokenKey }}{{ $_ := set $hub "token_ref" "env://HF_TOKEN" }}{{ end -}}
+{{- $runtimes := dict -}}
+{{- range $engine, $image := .Values.runtimes }}{{ if $image }}{{ $_ := set $runtimes $engine $image }}{{ end }}{{ end -}}
+{{- $settings := dict
+      "env" .Values.env
+      "storage" $storage
+      "registry" $registry
+      "hub" $hub
+      "runtimes" $runtimes
+      "clusters" (dict "profile_dir" "/etc/neuronix/profiles")
+      "api" (dict "host" "0.0.0.0")
+      "gateway" (dict "host" "0.0.0.0")
+      "worker" (dict "metrics_host" "0.0.0.0")
+      "observability" (dict "log_format" "json") -}}
+{{- $settings = mustMergeOverwrite $settings .Values.config -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "neuronix.fullname" . }}-settings
+  labels:
+    {{- include "neuronix.labels" . | nindent 4 }}
+data:
+  settings.yaml: |
+    {{- toYaml $settings | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "neuronix.fullname" . }}-profiles
+  labels:
+    {{- include "neuronix.labels" . | nindent 4 }}
+data:
+  {{- range .Values.clusters.profiles }}
+  {{ .metadata.name }}.yaml: |
+    {{- toYaml . | nindent 4 }}
+  {{- else }} {}
+  {{- end }}

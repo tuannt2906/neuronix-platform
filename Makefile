@@ -19,7 +19,7 @@ PROFILES ?=
 COMPOSE_PROFILES_ARGS := $(foreach p,$(PROFILES),--profile $(p))
 
 .PHONY: help setup up down logs ps bootstrap fmt lint typecheck imports test test-integration test-all \
-        check schema schema-check db-upgrade db-downgrade smoke-serving clean
+        check schema schema-check db-upgrade db-downgrade smoke-serving helm-check clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
@@ -72,6 +72,9 @@ check: lint typecheck test ## Fast lane, same as CI (lint + types + unit)
 
 smoke-serving: ## End-to-end check of the running stack (NEURONIX_ADMIN_KEY=... make smoke-serving)
 	$(RUN) python scripts/smoke_serving.py
+
+helm-check: ## Lint and render both Helm charts and validate the manifests (needs Docker)
+	@bash scripts/helm-check.sh
 
 schema: ## Regenerate configs/clusters/schema.json from the ClusterProfile model
 	$(RUN) neuronix clusters schema --output configs/clusters/schema.json

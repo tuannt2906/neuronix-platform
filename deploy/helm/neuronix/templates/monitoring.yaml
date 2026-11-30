@@ -1,0 +1,36 @@
+{{- if .Values.monitoring.serviceMonitor.enabled }}
+# Needs the Prometheus Operator CRDs. Dashboards and alert rules arrive with Phase 5.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "neuronix.fullname" . }}
+  labels:
+    {{- include "neuronix.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "neuronix.name" . }}
+  endpoints:
+    - { port: http, path: /metrics, interval: {{ .Values.monitoring.serviceMonitor.interval }} }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "neuronix.fullname" . }}-worker
+  labels:
+    {{- include "neuronix.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: worker
+  podMetricsEndpoints:
+    - { port: metrics, path: /metrics, interval: {{ .Values.monitoring.serviceMonitor.interval }} }
+{{- end }}

@@ -1,0 +1,134 @@
+# Neuronix chart defaults. Everything environment-specific is a value: hosts, registries, external
+# services, cluster profiles. Nothing here is a secret; secret values live in a Kubernetes Secret
+# that you create (or sync with External Secrets / Sealed Secrets / SOPS) and name below.
+
+image:
+  repository: ghcr.io/REPLACE-ME/neuronix   # your registry and organisation
+  tag: ""                                    # defaults to the chart appVersion; pin a digest in production
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+env: production                              # settings `env` (production, staging, development)
+
+# Extra non-secret settings merged over what this chart generates (same shape as configs/*.yaml).
+config: {}
+
+# ---- secrets (a Secret you provide; it must exist BEFORE install: the migration hook reads it) --
+secrets:
+  existingSecret: neuronix-secrets
+  keys:
+    databaseUrl: database-url        # postgresql+asyncpg://user:pass@host:5432/db
+    redisUrl: redis-url              # redis://host:6379/0
+    apiKeyPepper: api-key-pepper     # long random string; identical for every replica
+    s3AccessKey: s3-access-key
+    s3SecretKey: s3-secret-key
+  hubTokenKey: ""                    # optional: key holding a Hugging Face token
+  mlflowTokenKey: ""                 # optional: key holding an MLflow token
+
+# ---- external services ---------------------------------------------------------------------
+storage:
+  endpointUrl: ""                    # S3 endpoint reachable from the pods (required)
+  publicEndpointUrl: ""              # endpoint clients use for presigned uploads (defaults to endpointUrl)
+  bucket: neuronix-models
+  region: us-east-1
+  partSizeMib: 64
+registry:
+  backend: none                      # none | mlflow
+  mlflowTrackingUri: ""
+hub:
+  endpointUrl: https://huggingface.co   # empty disables Hugging Face import
+
+# Engine images. There are deliberately no defaults for real engines: pin what you verified.
+runtimes:
+  mock: null                         # { repository: ..., tag: ... } (the platform image runs `neuronix mock-runtime`)
+  fetcher: null                      # the platform image, used by the model-fetcher init container
+  vllm: null
+  sglang: null
+  triton: null
+
+# ---- clusters the controller deploys models to ------------------------------------------------
+clusters:
+  # Full ClusterProfile documents (see configs/clusters/examples). Real values belong in your ops
+  # repository's values overlay, not here.
+  profiles: []
+  # Credentials mounted into the worker as files; reference them from a profile with
+  # `credentialsRef: file:///etc/neuronix/clusters/<profile>/<key>`.
+  credentials: []                    # - { profile: gpu-cluster-a, secretName: cluster-a-access, key: kubeconfig }
+
+# ---- process roles -------------------------------------------------------------------------
+api:
+  replicas: 2
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  pdb: { enabled: true, minAvailable: 1 }
+  extraEnv: []
+gateway:
+  replicas: 2
+  resources: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  pdb: { enabled: true, minAvailable: 1 }
+  autoscaling: { enabled: false, minReplicas: 2, maxReplicas: 10, targetCPUUtilizationPercentage: 70 }
+  extraEnv: []
+worker:
+  replicas: 2                        # one is the leader; the others take over if it dies
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+service:
+  type: ClusterIP
+
+# ---- how users reach the api and the gateway ------------------------------------------------
+edge:
+  mode: none                         # none | ingress | gatewayApi
+  hosts:
+    api: ""                          # e.g. api.neuronix.example.internal
+    gateway: ""                      # e.g. llm.neuronix.example.internal
+  ingress:
+    className: ""
+    annotations: {}
+    tls: []                          # - { secretName: ..., hosts: [...] }
+  gatewayApi:
+    parentRefs: []                   # - { name: shared-gw, namespace: gateway-system }
+
+migrations:
+  hook: true                         # run `neuronix db upgrade` before install and upgrade
+
+networkPolicy:
+  enabled: false                     # default-deny ingress for the platform pods
+  allowFromNamespaces: []            # namespaces (by name) that may call the api and gateway, e.g. your ingress controller
+  monitoringNamespace: ""            # namespace allowed to scrape metrics
+
+monitoring:
+  serviceMonitor:
+    enabled: false                   # needs the Prometheus Operator CRDs
+    interval: 30s
+    labels: {}
