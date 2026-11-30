@@ -8,6 +8,9 @@ metadata:
 spec:
   adapter: docker
   environment: development
+  docker:
+    network: neuronix_default   # the Compose project network, so the gateway can reach model containers
+    endpointMode: network
   gpuClasses:
     - name: cpu-mock
       resourceName: none

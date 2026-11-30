@@ -132,6 +132,15 @@ class Exposure(_Model):
         return self
 
 
+class Docker(_Model):
+    """Settings of the ``docker`` adapter (a single Docker host, for development)."""
+
+    socket: str = "/var/run/docker.sock"
+    network: str | None = None  # user-defined network to attach model containers to
+    # network: reach containers by name inside `network`; host-port: publish on 127.0.0.1.
+    endpoint_mode: Literal["network", "host-port"] = "network"
+
+
 class Defaults(_Model):
     pod_security_context: dict[str, Any] = Field(default_factory=dict)
     priority_class_name: str | None = None
@@ -155,6 +164,7 @@ class Spec(_Model):
     exposure: Exposure = Field(default_factory=Exposure)
     defaults: Defaults = Field(default_factory=Defaults)
     limits: Limits = Field(default_factory=Limits)
+    docker: Docker = Field(default_factory=Docker)
 
     @model_validator(mode="after")
     def _adapter_requirements(self) -> Self:

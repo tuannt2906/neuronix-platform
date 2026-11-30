@@ -137,6 +137,40 @@
       "title": "Defaults",
       "type": "object"
     },
+    "Docker": {
+      "additionalProperties": false,
+      "description": "Settings of the ``docker`` adapter (a single Docker host, for development).",
+      "properties": {
+        "endpointMode": {
+          "default": "network",
+          "enum": [
+            "network",
+            "host-port"
+          ],
+          "title": "Endpointmode",
+          "type": "string"
+        },
+        "network": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Network"
+        },
+        "socket": {
+          "default": "/var/run/docker.sock",
+          "title": "Socket",
+          "type": "string"
+        }
+      },
+      "title": "Docker",
+      "type": "object"
+    },
     "Exposure": {
       "additionalProperties": false,
       "properties": {
@@ -411,6 +445,9 @@
         },
         "defaults": {
           "$ref": "#/$defs/Defaults"
+        },
+        "docker": {
+          "$ref": "#/$defs/Docker"
         },
         "environment": {
           "minLength": 1,
