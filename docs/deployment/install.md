@@ -56,7 +56,7 @@ Then:
   kubectl -n neuronix-system create secret generic cluster-a-access --from-file=kubeconfig=./cluster-a.kubeconfig
   ```
 
-- **Same cluster as the hub:** skip the token and bind the Role to the hub's worker instead, with `--set 'controller.subjects[0].kind=ServiceAccount,controller.subjects[0].name=neuronix-worker,controller.subjects[0].namespace=neuronix-system' --set controller.serviceAccount.create=false`. The profile then uses `access.mode: in-cluster`.
+- **Same cluster as the hub:** skip the token and bind the Role to the hub's worker instead, with `--set controller.serviceAccount.create=false --set controller.subjects[0].kind=ServiceAccount --set controller.subjects[0].name=neuronix --set controller.subjects[0].namespace=neuronix-system`. The hub's ServiceAccount is named after its Helm release (`neuronix` for `helm install neuronix ...`; check with `kubectl -n neuronix-system get sa`, or set `serviceAccount.name`), and the worker mounts its token only when a profile uses `access.mode: in-cluster`. The profile then uses `access.mode: in-cluster`.
 - Create the artifact-reader Secret in the workloads namespace, with keys `S3_ACCESS_KEY` and `S3_SECRET_KEY` (the model-fetcher init container reads it): `kubectl -n neuronix-models create secret generic neuronix-artifact-reader --from-literal=S3_ACCESS_KEY=... --from-literal=S3_SECRET_KEY=...`
 
 ## 4. Register the cluster (configuration only)
@@ -91,5 +91,7 @@ Deploy the `mock` engine first (`engine: mock`, a CPU class), then a small real 
 ## What the Kubernetes adapter creates
 
 For each deployment, in the workloads namespace, named `nx-<deployment-id>` (slugs are unique per project, not per cluster): a `Deployment` (rolling update with `maxSurge: 0, maxUnavailable: 1` because surging GPU pods needs spare GPUs; a `model-fetcher` init container when the engine has weights; `startup`, `readiness` and `liveness` probes; a `preStop` sleep so the router can withdraw the endpoint first), a `Service` (headless for `service-dns`), a `PodDisruptionBudget` when there is more than one replica, and an `Ingress` or `HTTPRoute` for the remote exposure modes. Every object carries `app.kubernetes.io/managed-by=neuronix` and `neuronix.io/deployment-id`. Objects are applied with server-side apply (field manager `neuronix-controller`).
+
+Updates: on Kubernetes, a change that leaves the pod template alone (a replica count) restarts nothing, and a template change rolls the pods one at a time; the deployment becomes `READY` for the new generation only once every pod runs the new template (until then the old pods keep serving). On the `docker` adapter (development only) any generation change recreates every container, which is a short outage.
 
 Known limits of this release: `modelStorage.cache.type: pvc` is rejected (use `emptyDir` or `hostPath`); endpoints are read from the deployment's pods (not EndpointSlices); the remote-exposure upstream token is not enforced yet (Phase 6); NetworkPolicies are optional and come from the chart values.

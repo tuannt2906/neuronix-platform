@@ -40,6 +40,7 @@ Everything below was verified **offline only** (a fake API server, schema valida
 | 4.8 | `hostPath` cache reuse across pods on one node; `pvc` is **not supported** (rejected) | Redeploy the same model on the same node; the second start skips the download | pending |
 | 4.9 | Remote exposure (`ingress`, `gateway-api`): host names resolve, TLS works, streaming is not buffered or cut (timeouts above `gateway.idle_timeout_seconds`) | Call a deployment through the edge with `curl -N` | pending; the upstream auth token is not enforced yet (Phase 6) |
 | 4.10 | Chart: the migration hook runs before the pods start; the secret exists beforehand; `networkPolicy.enabled` works with your CNI; HPA needs metrics-server; `ServiceMonitor`/`PodMonitor` need the Operator CRDs; Gateway API CRDs for `edge.mode: gatewayApi` | `helm install`, then check each feature you enable | pending |
+| 4.12 | Rolling updates: a replica-only change restarts no pod; a template change rolls pods one at a time and the deployment stays serving from the old pods until the new ones are ready; a crashing new pod ends in `FAILED` while the old pods keep serving (they stay routed) | Update a running deployment (replicas, then `engine_params`) and watch `kubectl get pods -w` and the deployment events | pending; the `docker` adapter recreates every container on any generation change (dev only) |
 | 4.11 | kind end to end (`kind-fake-gpu.sh`, `e2e.yml`) and the image/chart build workflow | Not built in this phase | **not done** |
 
 (Later phases append their own sections.)
