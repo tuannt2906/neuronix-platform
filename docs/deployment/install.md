@@ -86,7 +86,7 @@ helm upgrade neuronix deploy/helm/neuronix -n neuronix-system -f ops/values.yaml
 
 ## 5. Smoke test
 
-Deploy the `mock` engine first (`engine: mock`, a CPU class), then a small real model. `scripts/smoke_serving.py` runs the whole path against any stack; point it at the hub's api and gateway with `--cluster <profile name>`.
+Deploy the `mock` engine first (`engine: mock`, a CPU class), then a small real model. `scripts/smoke_serving.py` runs the whole path against any stack; point it at the hub's api and gateway with `--cluster <profile name>`. Clusters whose `environment` is `production` only run **approved** versions (`approvals.required_environments`); the script approves its own version for the cluster's environment, so use an admin key, and approve real models yourself (`POST /api/v1/models/{id}/versions/{version}/approvals`).
 
 ## What the Kubernetes adapter creates
 

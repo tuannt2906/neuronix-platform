@@ -274,3 +274,29 @@ def test_key_scopes_narrow_what_a_role_may_do(action: Action) -> None:
     else:
         assert not is_allowed(inference_only, action, "prj_1")
         assert is_allowed(management_only, action, "prj_1") == in_project_admin
+
+
+async def test_privilege_escalation_attempts_are_audited_as_denials(
+    api: httpx.AsyncClient, world: World
+) -> None:
+    # a developer-level key may not mint a project-admin key
+    dev = {"Authorization": f"Bearer {(await _developer_key(world)).full_key}"}
+    r = await api.post(
+        "/api/v1/api-keys",
+        headers=dev,
+        json={"service_account": "sneaky", "role": "project-admin"},
+    )
+    assert r.status_code == 403
+    attempts = [
+        a.entry.details["attempted"] for a in world.db.audit if a.entry.action == "access.denied"
+    ]
+    assert attempts  # the escalation attempt is on the record
+    assert any(a.startswith("grant-role") or a == "key:manage" for a in attempts)
+
+
+async def _developer_key(world: World):  # type: ignore[no-untyped-def]
+    # the developer role cannot manage keys at all, so this exercises the first check; a
+    # project-admin trying to grant platform rights is covered by the role-escalation rule
+    return await world.auth.create_api_key(
+        world.admin, project_id=world.project_id, service_account="dev-svc", role=Role.DEVELOPER
+    )

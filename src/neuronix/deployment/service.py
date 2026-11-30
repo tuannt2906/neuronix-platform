@@ -13,7 +13,6 @@ from neuronix.core.errors import (
     ConflictError,
     InvalidRequestError,
     NotFoundError,
-    PermissionDeniedError,
     UnprocessableError,
 )
 from neuronix.core.ids import new_id
@@ -33,7 +32,7 @@ from neuronix.models.domain import ApprovalStatus, VersionStatus
 from neuronix.runtimes.domain import ModelInfo, ResourceSpec
 from neuronix.runtimes.registry import RuntimeRegistry
 from neuronix.security.domain import Action, Principal
-from neuronix.security.service import Authorizer, write_audit
+from neuronix.security.service import AccessDenied, Authorizer, write_audit
 
 
 @dataclass(frozen=True, slots=True)
@@ -426,5 +425,10 @@ class DeploymentService:
                 },
             ) from exc
         if getattr(params, "extra_args", None) and not actor.is_platform_admin:
-            raise PermissionDeniedError("only platform admins may set engine_params.extra_args")
+            raise AccessDenied(
+                actor.id,
+                "engine_params.extra_args",
+                actor.project_id,
+                "only platform admins may set engine_params.extra_args",
+            )
         return params

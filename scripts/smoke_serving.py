@@ -73,6 +73,12 @@ def main() -> None:
         )
         step("model version uploaded and ready")
 
+        # Clusters of a gated environment (production by default) only run approved versions;
+        # approving for an environment that is not gated is harmless.
+        environment = api.get(f"/api/v1/clusters/{args.cluster}").json()["environment"]
+        api.post(f"{base}/1/approvals", json={"environment": environment}).raise_for_status()
+        step(f"version approved for the {environment} environment")
+
         created = api.post(
             "/api/v1/deployments",
             json={

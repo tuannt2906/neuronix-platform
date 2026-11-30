@@ -44,8 +44,10 @@ class AccessDenied(PermissionDeniedError):
     """A 403 that remembers who tried what, so the entry point can audit it (in its own
     transaction: the request's transaction rolls back)."""
 
-    def __init__(self, principal_id: str, action: str, project_id: str | None) -> None:
-        super().__init__(details={"action": action})
+    def __init__(
+        self, principal_id: str, action: str, project_id: str | None, message: str | None = None
+    ) -> None:
+        super().__init__(message, details={"action": action})
         self.principal_id = principal_id
         self.action = action
         self.project_id = project_id
@@ -207,7 +209,12 @@ class AuthService:
             *(ROLE_ACTIONS[b.role] for b in actor.bindings if b.project_id in (None, project_id))
         )
         if not ROLE_ACTIONS[role] <= held:  # delegation never escalates privileges
-            raise PermissionDeniedError("cannot grant a role with permissions you do not hold")
+            raise AccessDenied(
+                actor.id,
+                f"grant-role:{role.value}",
+                project_id,
+                "cannot grant a role with permissions you do not hold",
+            )
         now = self._clock.now()
         async with self._uow() as uow:
             if await uow.projects.get(project_id) is None:
