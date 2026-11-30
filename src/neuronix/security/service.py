@@ -134,6 +134,7 @@ class AuthService:
             bindings=frozenset(bindings),
             scopes=key.scopes,
             key_id=key.id,
+            rate_limit_rpm=(key.rate_limit_override or {}).get("rpm"),
         )
 
     async def create_api_key(

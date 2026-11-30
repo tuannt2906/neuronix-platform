@@ -67,6 +67,7 @@ class Principal:
     bindings: frozenset[Binding]
     scopes: frozenset[str] = ALL_SCOPES
     key_id: str | None = None
+    rate_limit_rpm: int | None = None  # per-key override of the gateway default
 
     @property
     def is_platform_admin(self) -> bool:
