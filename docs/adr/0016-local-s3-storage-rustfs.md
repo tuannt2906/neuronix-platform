@@ -16,3 +16,8 @@ Phase 1 does not exercise S3 from code, so the swap is low risk now. The `MINIO_
 
 ## Alternatives considered
 Pinning an old MinIO image from a mirror (supply-chain and maintenance risk), Garage (needs layout initialisation before use), SeaweedFS, and an S3 mock (does not exercise real multipart and presign behaviour).
+
+## Verification (Phase 2, 2026-11-30)
+RustFS 1.0.7 passed the full presigned multipart workflow with a plain HTTP client: create, presign each part, `PUT` from outside the network, complete, `HEAD`, content round-trip (SHA-256), `list_objects_v2`, presigned `GET` and abort. Findings:
+- **A presigned URL is bound to its host.** A URL signed for the public endpoint is rejected with `403` if sent to the internal endpoint, so `storage.public_endpoint_url` (the address clients use) must be configured separately from `storage.endpoint_url` (the address the platform uses).
+- The contract suite in `tests/contract/test_artifact_store.py` runs against RustFS in CI and locally.

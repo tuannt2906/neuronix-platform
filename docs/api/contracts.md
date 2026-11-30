@@ -41,7 +41,9 @@ Spec endpoints are kept as they are. Additions are marked **+**.
 | GET | `/api/v1/clusters/{cluster_id}` | viewer | Status, capabilities, GPU classes and inventory |
 | GET | `/api/v1/gpu/resources` | viewer | `?cluster_id=`. Shows allocatable and allocated counts per class, and utilization if the metrics source is configured |
 | GET | `/api/v1/metrics` | viewer | A **summary** JSON (requests, tokens, error rate per model, over a window). The Prometheus exposition is on `/metrics` of each process, unauthenticated, cluster-internal only |
-| **+** POST/GET/DELETE | `/api/v1/api-keys[/{key_id}]` | self / project-admin | The secret is returned only on create |
+| **+** POST/GET/DELETE | `/api/v1/api-keys[/{key_id}]` | project-admin | The secret is returned only on create. `service_account` creates a service principal with `role`; a key can only grant roles whose permissions the caller already holds |
+| **+** GET | `/api/v1/me` | any key | The caller's principal, roles and key scopes |
+| **+** DELETE | `/api/v1/models/{model_id}/versions/{version}/uploads/{upload_id}` | developer | Aborts an open upload (aborts the S3 multipart uploads) |
 | **+** GET | `/api/v1/usage` | viewer | Aggregated by key, model or day |
 | **+** GET | `/api/v1/audit-logs` | platform-admin | |
 | **+** GET | `/api/v1/engines` | viewer | Registered runtime adapters, their capabilities and parameter JSON schemas |
@@ -103,3 +105,29 @@ Request bodies are passed through to the engine with three changes: the `model` 
 | 502 | `upstream_error` | The engine returned a malformed response or the connection broke after the stream started |
 | 503 | `model_not_ready` / `overloaded` | No ready endpoint, or all are at their in-flight cap. Includes `Retry-After` |
 | 504 | `upstream_timeout` | A TTFT, idle or total timeout fired |
+
+
+## 5. Upload protocol (implemented in Phase 2)
+
+Artifacts never pass through the API process. The client announces its files, receives presigned
+URLs for the S3 endpoint it can reach (`storage.public_endpoint_url`), uploads directly, then
+completes the session.
+
+```http
+POST /api/v1/models/{model_id}/versions/{version}/uploads
+{ "files": [ {"path": "config.json", "size": 41, "sha256": "<optional hex>"},
+             {"path": "model-00001.safetensors", "size": 11534336} ] }
+
+201 { "upload_id": "upl_...", "expires_at": "...",
+      "files": [ {"path": "config.json", "mode": "single", "part_size": 67108864, "upload_url": "https://s3/..."},
+                 {"path": "model-00001.safetensors", "mode": "multipart", "part_size": 5242880,
+                  "parts": [ {"part_number": 1, "url": "..."}, ... ]} ] }
+```
+
+- `mode: single` (size at most one part): `PUT` the whole file to `upload_url`.
+- `mode: multipart`: `PUT` each slice (`part_size` bytes, the last may be smaller) to its URL and keep the `ETag` response header.
+- Complete: `POST .../uploads/{upload_id}/complete` with `{"files": [{"path": "...", "parts": [{"part_number": 1, "etag": "..."}]}]}` (multipart files only).
+- The server completes the multipart uploads, then asks the store for every file's size and rejects the upload on any mismatch (the version becomes `failed`).
+- Files announced with a `sha256` are hashed by the worker (`artifact_verify` job). The version stays `registering` until that passes, then becomes `ready`; a mismatch makes it `failed` with `extra.error`. Without checksums the version is `ready` right after the size check.
+- Starting a new upload for the same version aborts the previous open one. A `ready` version is immutable.
+- Hub import (`POST .../import`) runs as a `hub_import` job and ends in the same states.

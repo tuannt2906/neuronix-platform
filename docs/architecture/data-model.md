@@ -16,6 +16,7 @@ erDiagram
     PRINCIPALS ||--o{ API_KEYS : owns
     PROJECTS ||--o{ API_KEYS : scopes
     PROJECTS ||--o{ MODELS : owns
+    MODEL_VERSIONS ||--o{ MODEL_UPLOADS : uploaded_by
     MODELS ||--o{ MODEL_VERSIONS : has
     MODEL_VERSIONS ||--o{ MODEL_VERSIONS : "base_of (fine-tune / LoRA)"
     MODEL_VERSIONS ||--o{ VERSION_APPROVALS : has
@@ -52,6 +53,7 @@ erDiagram
     API_KEYS {
         text id PK
         text prefix UK "shown in UI"
+        text name "optional label"
         bytea key_hmac
         text principal_id FK
         text project_id FK
@@ -91,6 +93,14 @@ erDiagram
         text license
         jsonb registry_ref "mlflow name/version"
         jsonb extra
+    }
+    MODEL_UPLOADS {
+        text id PK
+        text version_id FK
+        text status "open | completed | aborted | failed"
+        jsonb files "announced files and S3 multipart state"
+        timestamptz expires_at
+        text created_by FK
     }
     VERSION_APPROVALS {
         text version_id FK
@@ -231,3 +241,5 @@ A request's `model` value is resolved inside the API key's project, in this orde
 ## Things that never go in the database
 
 Kubeconfigs, S3 secret keys, HF tokens, raw API keys and the HMAC pepper. The `clusters` table stores a **non-secret** snapshot of the profile plus `credentials_ref` (ADR-0010).
+
+**Phase 2 notes.** `models` has a partial unique index on `(project_id, name) WHERE archived_at IS NULL`, so an archived model frees its name. `model_uploads` (added in migration 0002) persists an upload session; `version_approvals` exists but is only used from Phase 6. `model_versions.extra` carries `error` (why a version failed) and `pending_verification` (files awaiting a checksum check).
