@@ -66,6 +66,7 @@ def register_error_handlers(app: FastAPI) -> None:
             detail=exc.message,
             extra=extra,
         )
+        response.headers.update(exc.headers)
         if exc.http_status == 401:
             response.headers["WWW-Authenticate"] = "Bearer"
         return response

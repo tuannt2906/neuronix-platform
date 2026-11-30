@@ -47,7 +47,11 @@ def openai_error(
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(PlatformError)
     async def platform_error(request: Request, exc: PlatformError) -> JSONResponse:
-        return openai_error(request, status=exc.http_status, message=exc.message, code=exc.code)
+        response = openai_error(request, status=exc.http_status, message=exc.message, code=exc.code)
+        response.headers.update(exc.headers)
+        if exc.http_status == 401:
+            response.headers["WWW-Authenticate"] = "Bearer"
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

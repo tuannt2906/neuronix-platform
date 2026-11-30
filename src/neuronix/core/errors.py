@@ -20,9 +20,11 @@ class PlatformError(Exception):
         *,
         details: Mapping[str, Any] | None = None,
         code: str | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         self.message = message or self.default_message
         self.details: dict[str, Any] = dict(details or {})
+        self.headers: dict[str, str] = dict(headers or {})  # e.g. Retry-After
         if code is not None:
             self.code = code
         super().__init__(self.message)
@@ -56,6 +58,34 @@ class ConflictError(PlatformError):
     code = "conflict"
     http_status = 409
     default_message = "Conflict with the current state of the resource"
+
+
+class UnprocessableError(PlatformError):
+    """The request is well-formed but cannot be satisfied (bad engine params, no fit...)."""
+
+    code = "unprocessable"
+    http_status = 422
+    default_message = "The request cannot be processed"
+
+
+class RequestTooLargeError(PlatformError):
+    code = "request_too_large"
+    http_status = 413
+    default_message = "The request body is too large"
+
+
+class UpstreamError(PlatformError):
+    """The model engine failed or was unreachable (502)."""
+
+    code = "upstream_error"
+    http_status = 502
+    default_message = "The model endpoint failed to answer"
+
+
+class UpstreamTimeoutError(PlatformError):
+    code = "upstream_timeout"
+    http_status = 504
+    default_message = "The model endpoint did not answer in time"
 
 
 class RateLimitedError(PlatformError):
