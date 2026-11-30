@@ -65,6 +65,7 @@ class Replicas(httpx.AsyncBaseTransport):
 
     def __init__(self) -> None:
         self.apps: dict[str, httpx.ASGITransport] = {}
+        self.down: set[str] = set()  # hosts whose connections are refused
 
     def add(self, host: str, served_model: str) -> None:
         app = build_mock_app(
@@ -73,6 +74,8 @@ class Replicas(httpx.AsyncBaseTransport):
         self.apps[host] = httpx.ASGITransport(app=app)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host in self.down:
+            raise httpx.ConnectError("connection refused")
         return await self.apps[request.url.host].handle_async_request(request)
 
 
@@ -90,6 +93,23 @@ class Platform:
     project_id: str
     sessions: async_sessionmaker[AsyncSession]
     gateway_app: FastAPI
+    router: Router
+    factory: FakeClusterFactory
+
+    @property
+    def cluster_b(self) -> FakeClusterAdapter:
+        return self.factory.for_cluster(self.built.catalog.get("e2e-b"))
+
+    def router_endpoint_ids(self, deployment_id: str) -> set[str]:
+        """Endpoint ids of a deployment as the router currently sees them."""
+        snapshot = self.registry.snapshot()
+        return {
+            e.id
+            for route in snapshot.routes.values()
+            for t in route.targets
+            if t.deployment_id == deployment_id
+            for e in t.endpoints
+        }
 
     async def settle(self, dep_id: str, passes: int = 3) -> None:
         for _ in range(passes):
@@ -109,6 +129,9 @@ async def platform(
 ) -> AsyncIterator[Platform]:
     profile_file = tmp_path / "e2e.yaml"
     profile_file.write_text(yaml.safe_dump(PROFILE), encoding="utf-8")
+    profile_file_b = tmp_path / "e2e-b.yaml"
+    profile_b = {**PROFILE, "metadata": {"name": "e2e-b"}}
+    profile_file_b.write_text(yaml.safe_dump(profile_b), encoding="utf-8")
     settings = Settings(
         env="test",
         storage={
@@ -118,7 +141,7 @@ async def platform(
             "secret_key_ref": "env://S3_SECRET",
         },
         registry={"backend": "none"},
-        clusters={"profile_files": [str(profile_file)]},
+        clusters={"profile_files": [str(profile_file), str(profile_file_b)]},
         runtimes={"mock": {"repository": "neuronix", "tag": "dev"}},
     )
     provider = EnvFileSecretProvider(
@@ -207,6 +230,8 @@ async def platform(
             boot.project.id,
             sessions,
             gateway_app,
+            router,
+            factory,
         )
     await proxy.aclose()
     await upstream.aclose()
@@ -506,3 +531,77 @@ async def test_a_key_quota_set_through_the_api_is_enforced_by_the_gateway(
     assert (
         await p.gateway.post("/v1/chat/completions", json=CHAT, headers=p.admin)
     ).status_code == 200
+
+
+async def test_a_priority_alias_fails_over_between_two_clusters(platform: Platform) -> None:
+    """Phase 6 exit: two clusters registered by configuration only; killing one fails over."""
+    p = platform
+    model_id, _ = await make_ready_version(p)
+    primary = await deploy(p, model_id, "primary", cluster="e2e")
+    backup = await deploy(p, model_id, "backup", cluster="e2e-b")
+    p.replicas.add("mock-a", "primary")
+    p.replicas.add("mock-b", "backup")
+    for dep_id, cluster, url in (
+        (primary, p.cluster, "http://mock-a"),
+        (backup, p.cluster_b, "http://mock-b"),
+    ):
+        await p.settle(dep_id, 1)
+        cluster.run(dep_id, scheduled=1, running=1, ready=1, urls=[url])
+        await p.settle(dep_id)
+    clusters = (await p.api.get("/api/v1/clusters", headers=p.admin)).json()
+    assert {c["id"] for c in clusters} >= {"e2e", "e2e-b"}
+
+    alias = await p.api.post(
+        "/api/v1/aliases",
+        headers=p.admin,
+        json={
+            "name": "support",
+            "routing_policy": "priority",
+            "targets": [
+                {"deployment_id": primary, "priority": 0},
+                {"deployment_id": backup, "priority": 1},
+            ],
+        },
+    )
+    assert alias.status_code == 201, alias.text
+    await p.registry.refresh()
+    body = {**CHAT, "model": "support"}
+
+    async def call() -> int:
+        return (
+            await p.gateway.post("/v1/chat/completions", json=body, headers=p.admin)
+        ).status_code
+
+    assert await call() == 200
+    await p.drain_usage()
+    assert await used_deployments(p) == [primary]  # the preferred cluster serves while healthy
+
+    # 1. the cluster's replicas stop answering but the controller cannot see it (its API is
+    #    unreachable): the endpoint stays published, so failover has to come from the proxy,
+    #    which retries on the next endpoint before the first byte and opens a circuit breaker
+    p.cluster.unavailable = True
+    p.replicas.down.add("mock-a")
+    await p.built.reconciler.reconcile(primary)  # an unreachable cluster leaves state alone
+    await p.registry.refresh()
+    assert [await call() for _ in range(8)] == [200] * 8  # no client ever sees the outage
+    await p.drain_usage()
+    served = await used_deployments(p)
+    assert served[1:] == [backup] * 8
+    assert p.router.breaker.is_open(next(iter(p.router_endpoint_ids(primary))))
+
+    # 2. the controller regains the cluster and sees the replica is gone: the endpoint is withdrawn
+    p.cluster.unavailable = False
+    p.cluster.run(primary, ready=0)
+    await p.settle(primary)
+    assert await call() == 200
+
+    # 3. recovery: the replica returns, the breaker's probe succeeds and traffic goes back
+    p.replicas.down.discard("mock-a")
+    p.cluster.run(primary, scheduled=1, running=1, ready=1, urls=["http://mock-a"])
+    await p.settle(primary)
+    p.router.breaker.success(next(iter(p.router_endpoint_ids(primary))))
+    await p.drain_usage()
+    before = len(await used_deployments(p))
+    assert await call() == 200
+    await p.drain_usage()
+    assert (await used_deployments(p))[before:] == [primary]
