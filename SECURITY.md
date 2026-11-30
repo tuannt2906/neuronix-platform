@@ -1,6 +1,6 @@
 # Security policy
 
-Neuronix is pre-release software (see the [roadmap](docs/roadmap.md)). It is not yet suitable for exposing to untrusted networks: API authentication and RBAC arrive in Phases 2 and 5.
+Neuronix is pre-release software (see the [roadmap](docs/roadmap.md)). Authentication (hashed API keys with scopes, expiry and rotation), project-scoped RBAC, an audit log that includes refused actions, per-key quotas and cluster NetworkPolicy options are implemented, but nothing has been security-reviewed or run on a hostile network yet. Put the gateway and API behind TLS (your ingress or Gateway), keep the model namespaces closed to everything except the gateway, and read [docs/operations/runbooks.md](docs/operations/runbooks.md) before exposing it.
 
 ## Reporting a vulnerability
 

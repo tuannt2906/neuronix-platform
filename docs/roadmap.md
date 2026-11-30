@@ -92,6 +92,8 @@ gantt
 - Zero source changes are needed between kind and the real cluster.
 
 ## Phase 5: Observability and security → v0.1 release
+**Status (2026-11-30): the security controls and the observability assets are done and verified locally; no dashboard has been loaded into a running Grafana and the GPU metrics cannot be checked.** Done: audited `403`s (`access.denied`, written in their own transaction), key expiry, rotation with a grace period and per-key quotas, the full RBAC matrix as a table-driven test, `429` for requests, tokens and concurrency through Redis (verified on a real Redis, including atomic leases), gateway rejection metrics, deployment and cluster metrics from the worker, alert and recording rules (checked with `promtool`), three Grafana dashboards whose metrics are cross-checked against the code, the `observability` Compose profile, and [runbooks](operations/runbooks.md). **Not done:** Loki/Alloy log shipping, OpenTelemetry tracing, TLS guidance beyond the runbook note, GPU utilisation in the API (`utilization` is still `null`), and the `v0.1.0` tag (which needs the server checks). See [server-verification.md](operations/server-verification.md).
+
 **Scope:** dashboards (platform, inference, GPU via DCGM, deployments) and alert rules; ServiceMonitor and PodMonitor; Loki through Alloy; OTel tracing (optional export); the Compose `observability` profile; the full RBAC matrix and projects; quotas (RPM, TPM, concurrency); key expiry and rotation; audit-log API; NetworkPolicies for model namespaces; pod security settings; TLS guidance; `SECURITY.md`; operations runbooks (rotate keys, restore DB).
 
 **Exit (DoD: model health and GPU metrics observable, complete first release):**

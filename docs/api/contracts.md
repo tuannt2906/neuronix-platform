@@ -42,6 +42,7 @@ Spec endpoints are kept as they are. Additions are marked **+**.
 | GET | `/api/v1/gpu/resources` | viewer | `?cluster_id=`. Shows allocatable and allocated counts per class, and utilization if the metrics source is configured |
 | GET | `/api/v1/metrics` | viewer | A **summary** JSON (requests, tokens, error rate per model, over a window). The Prometheus exposition is on `/metrics` of each process, unauthenticated, cluster-internal only |
 | **+** POST/GET/DELETE | `/api/v1/api-keys[/{key_id}]` | project-admin | The secret is returned only on create. `service_account` creates a service principal with `role`; a key can only grant roles whose permissions the caller already holds |
+| **+** POST | `/api/v1/api-keys/{key_id}/rotate` | project-admin | Issues a replacement with the same owner, scopes, expiry and quota; the old key works for `grace_hours` (default 24; 0 revokes it now) |
 | **+** GET | `/api/v1/me` | any key | The caller's principal, roles and key scopes |
 | **+** DELETE | `/api/v1/models/{model_id}/versions/{version}/uploads/{upload_id}` | developer | Aborts an open upload (aborts the S3 multipart uploads) |
 | **+** GET | `/api/v1/usage` | viewer | Aggregated by key, model or day |

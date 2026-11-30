@@ -38,7 +38,7 @@ The Compose services:
 | `migrate` | one-shot `neuronix db upgrade` | none |
 | `api` / `gateway` / `worker` | the three process roles | 8000, 8080, none (worker metrics on 9100 inside the network) |
 
-Later profiles add `registry` (MLflow), `observability` (Prometheus, Grafana, Loki) and `gpu` (vLLM). All ports are bound to `127.0.0.1` and credentials are local-only defaults from `.env`.
+Profiles: `observability` (`make up PROFILES=observability`: Prometheus with the alert rules, and Grafana with the three Neuronix dashboards at http://localhost:3000). Later profiles add `registry` (MLflow) and `gpu` (vLLM). All ports are bound to `127.0.0.1` and credentials are local-only defaults from `.env`.
 
 ## Make targets
 
@@ -51,6 +51,7 @@ Later profiles add `registry` (MLflow), `observability` (Prometheus, Grafana, Lo
 | `check` | `lint` + `typecheck` + `test`, the same as CI's fast lane |
 | `schema` | Regenerate `configs/clusters/schema.json` |
 | `db-upgrade` / `db-downgrade` | Run migrations against `NEURONIX_DATABASE_URL` |
+| `observability-check` | `promtool` on the alert rules and Prometheus config, and `docker compose config` for the profile (needs Docker) |
 | `helm-check` | Lint and render both Helm charts and validate the manifests with kubeconform (throwaway containers; needs Docker) |
 | `smoke-serving` | End-to-end check of a running stack: upload, deploy, chat and stream, usage, delete (`NEURONIX_ADMIN_KEY=... make smoke-serving`) |
 

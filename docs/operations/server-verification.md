@@ -43,4 +43,19 @@ Everything below was verified **offline only** (a fake API server, schema valida
 | 4.12 | Rolling updates: a replica-only change restarts no pod; a template change rolls pods one at a time and the deployment stays serving from the old pods until the new ones are ready; a crashing new pod ends in `FAILED` while the old pods keep serving (they stay routed) | Update a running deployment (replicas, then `engine_params`) and watch `kubectl get pods -w` and the deployment events | pending; the `docker` adapter recreates every container on any generation change (dev only) |
 | 4.11 | kind end to end (`kind-fake-gpu.sh`, `e2e.yml`) and the image/chart build workflow | Not built in this phase | **not done** |
 
+## Phase 5: observability and security
+
+| # | Item | How to verify | Status |
+|---|---|---|---|
+| 5.1 | The three Grafana dashboards load and show data (they were validated structurally and against the code's metric names, but never opened in a running Grafana) | `make up PROFILES=observability`, run `scripts/loadtest.py`, open the dashboards | pending |
+| 5.2 | DCGM exporter metric names and labels (`DCGM_FI_DEV_GPU_UTIL`, `DCGM_FI_DEV_FB_USED` in MiB, `DCGM_FI_DEV_GPU_TEMP`, `DCGM_FI_DEV_POWER_USAGE`; labels `Hostname`, `gpu`) | Query them in Prometheus on a GPU cluster | **unverified** |
+| 5.3 | Engine metric names in the GPU dashboard (`vllm:num_requests_running`, `vllm:num_requests_waiting`, `vllm:gpu_cache_usage_perc` or the newer `vllm:kv_cache_usage_perc`) and the `pod` label | `curl <replica>:8000/metrics`; check the scrape config adds `pod` | **unverified** |
+| 5.4 | The chart's `ServiceMonitor` and `PodMonitor` are picked up by your Prometheus Operator (label selectors) | `monitoring.serviceMonitor.labels`; check the targets page | pending |
+| 5.5 | Alert thresholds fit your traffic (they are starting points) | Run the load test, then a failure drill, and see which alerts fire | pending |
+| 5.6 | Redis quotas on your Redis: `EVAL` is allowed (managed offerings sometimes restrict scripts), and the concurrency lease key `nx:conc:<key>` is a single key, so Redis Cluster is fine | `neuronix` gateway with `default_concurrency` set; exceed it and expect `429` | verified on Redis 7 only |
+| 5.7 | The gateway's authentication cache (`auth_cache_seconds`, default 30) is acceptable for key revocation, or set to 0 | Revoke a key and time how long the gateway still accepts it | pending |
+| 5.8 | NetworkPolicies (`networkPolicy.enabled` in both charts) are enforced by your CNI and do not block the gateway to model pods, DNS or the scrape | Deploy with them on; call a model through the gateway | pending |
+| 5.9 | TLS everywhere users connect (ingress or Gateway), and `Retry-After`/streaming survive your edge | `curl -N` through the edge | pending |
+| 5.10 | Not built: log shipping (Loki, Alloy), OpenTelemetry tracing, GPU utilisation in `GET /api/v1/gpu/resources` | | **not done** |
+
 (Later phases append their own sections.)
