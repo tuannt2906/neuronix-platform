@@ -207,10 +207,13 @@ class DeploymentReconciler:
         )
         serving = [a for a, c in zip(addresses, checks, strict=True) if c.ok]
         now = self._clock.now()
+        # A rollout is not finished while pods of an older template still run: those may serve
+        # (and keep their endpoints), but they must not make the new generation READY.
+        rolled_out = obs.generation_applied >= dep.generation
         transition = next_state(
             state=dep.state,
             obs=obs,
-            serving=len(serving),
+            serving=len(serving) if rolled_out else 0,
             min_ready=dep.min_ready,
             timeouts=dep.timeouts,
             elapsed_seconds=(now - dep.state_since).total_seconds(),

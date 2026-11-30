@@ -125,18 +125,31 @@ class _TokenAuth(httpx.Auth):
 
 
 def build_httpx_client(conn: KubeConnection, *, timeout: float = 30.0) -> httpx.AsyncClient:
+    has_client_cert = bool(conn.client_cert_pem and conn.client_key_pem)
     verify: ssl.SSLContext | bool
-    if conn.insecure:
+    if conn.insecure and not has_client_cert:
         verify = False
-    else:
-        verify = ssl.create_default_context(cadata=conn.ca_pem) if conn.ca_pem else True
-        if conn.client_cert_pem and conn.client_key_pem and isinstance(verify, ssl.SSLContext):
+    elif conn.ca_pem or has_client_cert:
+        # a context is needed whenever there is a CA or a client certificate to present
+        verify = (
+            ssl.create_default_context(cadata=conn.ca_pem)
+            if conn.ca_pem
+            else (ssl.create_default_context())
+        )
+        if conn.insecure:
+            verify.check_hostname = False
+            verify.verify_mode = ssl.CERT_NONE
+        if has_client_cert:
+            assert conn.client_cert_pem is not None
+            assert conn.client_key_pem is not None
             with tempfile.TemporaryDirectory() as tmp:  # load_cert_chain needs files
                 cert, key = Path(tmp, "c.pem"), Path(tmp, "k.pem")
                 cert.write_text(conn.client_cert_pem, encoding="utf-8")
                 key.write_text(conn.client_key_pem, encoding="utf-8")
                 key.chmod(0o600)
                 verify.load_cert_chain(str(cert), str(key))
+    else:
+        verify = True
     return httpx.AsyncClient(
         base_url=conn.server,
         verify=verify,

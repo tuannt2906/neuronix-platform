@@ -87,16 +87,18 @@ def vllm_spec(gpus: int = 2, replicas: int = 2) -> WorkloadSpec:
     )
 
 
-def mock_spec(replicas: int = 1) -> WorkloadSpec:
+def mock_spec(
+    replicas: int = 1, generation: int = 1, params: MockParams | None = None
+) -> WorkloadSpec:
     return MockRuntimeAdapter().build_workload(
         WorkloadRequest(
             deployment_id="dep_01ABC",
             slug="llama",
-            generation=1,
+            generation=generation,
             served_name="llama",
             replicas=replicas,
             resources=ResourceSpec("cpu-mock", 0),
-            params=MockParams(),
+            params=params or MockParams(),
             model=ModelInfo("ver_1", "chat", None),
             image=ImageRef("neuronix", "dev"),
         )
@@ -118,7 +120,7 @@ def test_gpu_engine_deployment() -> None:
     assert d["metadata"]["labels"]["app.kubernetes.io/managed-by"] == "neuronix"
     assert d["metadata"]["labels"]["neuronix.io/deployment-id"] == "dep_01ABC"
     assert d["metadata"]["labels"]["team"] == "ml"  # profile-level labels
-    assert d["metadata"]["annotations"] == {"owner": "platform"}
+    assert d["metadata"]["annotations"] == {"owner": "platform", "neuronix.io/generation": "4"}
     spec = d["spec"]
     assert spec["replicas"] == 2
     assert spec["selector"]["matchLabels"] == selector(REF)

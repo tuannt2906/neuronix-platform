@@ -158,3 +158,65 @@ async def test_a_pod_that_cannot_be_scheduled_times_out_with_its_message(
     await reconciler.reconcile(DEP)
     assert (state(w).state, state(w).reason_code) == (S.FAILED, "Unschedulable")
     assert "Insufficient nvidia.com/gpu" in (state(w).message or "")
+
+
+async def ready_on_generation_one(
+    w: World, reconciler: DeploymentReconciler, kube: FakeKubeApi
+) -> None:
+    await reconciler.reconcile(DEP)
+    kube.add_pod(DEP, "old", ip="10.2.0.5", ready=True, running=True, generation=1)
+    w.http.serve("http://10.2.0.5:8000", "llama")
+    await reconciler.reconcile(DEP)
+    await reconciler.reconcile(DEP)
+    assert state(w).state is S.READY
+    assert state(w).serving_generation == 1
+    # an update changes the engine parameters (a new pod template: generation 2)
+    w.db.deployments[DEP] = replace(  # what DeploymentService.update does for a template change
+        state(w),
+        generation=2,
+        state=S.PENDING,
+        state_since=w.clock.now(),
+        engine_params={"max_model_len": 2048},
+    )
+    await reconciler.reconcile(DEP)
+
+
+async def test_a_crashing_new_pod_fails_the_rollout_while_the_old_pods_keep_serving(
+    setup: tuple[World, DeploymentReconciler, FakeKubeApi],
+) -> None:
+    w, reconciler, kube = setup
+    await ready_on_generation_one(w, reconciler, kube)
+    kube.add_pod(
+        DEP,
+        "new",
+        ready=False,
+        running=False,
+        generation=2,
+        container_state={"waiting": {"reason": "CrashLoopBackOff"}},
+        last_state={"terminated": {"exitCode": 1}},
+    )
+    for _ in range(3):
+        await reconciler.reconcile(DEP)
+    assert (state(w).state, state(w).reason_code) == (S.FAILED, "CrashLoop")
+    assert state(w).serving_generation == 1  # generation 2 never served
+    assert [e.url for e in w.db.endpoints[DEP].values()] == ["http://10.2.0.5:8000"]
+
+
+async def test_a_slow_rollout_is_not_ready_until_the_new_pods_serve(
+    setup: tuple[World, DeploymentReconciler, FakeKubeApi],
+) -> None:
+    w, reconciler, kube = setup
+    await ready_on_generation_one(w, reconciler, kube)
+    kube.add_pod(DEP, "new", ip="10.2.0.9", ready=False, running=True, generation=2)
+    for _ in range(3):
+        await reconciler.reconcile(DEP)
+    assert state(w).state is S.LOADING  # the old pod is ready, but it is the old generation
+    assert state(w).serving_generation == 1
+    assert [e.url for e in w.db.endpoints[DEP].values()] == ["http://10.2.0.5:8000"]
+
+    kube.pods.clear()  # the rollout completes: the old pod is gone, the new one is ready
+    kube.add_pod(DEP, "new", ip="10.2.0.9", ready=True, running=True, generation=2)
+    w.http.serve("http://10.2.0.9:8000", "llama")
+    await reconciler.reconcile(DEP)
+    assert state(w).state is S.READY
+    assert state(w).serving_generation == 2

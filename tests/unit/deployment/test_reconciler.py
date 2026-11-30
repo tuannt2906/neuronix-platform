@@ -313,3 +313,45 @@ async def test_cluster_views_for_the_api(w: World) -> None:
 
     with pytest.raises(NotFoundError):
         await w.clusters.get(w.viewer, "nope")
+
+
+async def test_a_cluster_with_unusable_credentials_does_not_block_the_others(w: World) -> None:
+    from tests.unit.world import PROFILE
+
+    from neuronix.clusters.catalog import ClusterCatalog
+    from neuronix.clusters.factory import DefaultClusterFactory
+    from neuronix.clusters.profile import ClusterProfile
+    from neuronix.config.secrets import EnvFileSecretProvider
+    from neuronix.deployment.reconciler import DeploymentReconciler
+
+    bad = ClusterProfile.model_validate(
+        {
+            "apiVersion": "neuronix.io/v1alpha1",
+            "kind": "ClusterProfile",
+            "metadata": {"name": "a-broken"},  # sorts before the healthy one
+            "spec": {
+                "adapter": "kubernetes",
+                "environment": "test",
+                "access": {"mode": "kubeconfig", "credentialsRef": "env://NO_SUCH_KUBECONFIG"},
+                "namespaces": {"workloads": "models"},
+                "modelStorage": {"artifactEndpoint": "https://s3"},
+            },
+        }
+    )
+    good = ClusterProfile.model_validate(PROFILE)
+    reconciler = DeploymentReconciler(
+        uow_factory=w.db.uow,
+        runtimes=w.runtimes,
+        catalog=ClusterCatalog([bad, good]),
+        factory=DefaultClusterFactory(secrets=EnvFileSecretProvider({})),
+        images={},
+        http=w.http,
+        publisher=w.publisher,
+        clock=w.clock,
+    )
+    await reconciler.sync_clusters()
+    assert w.db.clusters["a-broken"].status == "unreachable"
+    assert "NO_SUCH_KUBECONFIG" in (w.db.clusters["a-broken"].status_detail or "")
+    assert (
+        w.db.clusters["test-cluster"].status == "ready"
+    )  # the healthy cluster still got its status

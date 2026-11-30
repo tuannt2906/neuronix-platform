@@ -20,6 +20,7 @@ from neuronix.clusters.adapters.kubernetes import (
 )
 from neuronix.clusters.adapters.kubernetes.client import _TokenAuth
 from neuronix.clusters.domain import ApplyError, ClusterUnavailable, Reason
+from neuronix.runtimes.mock.adapter import MockParams
 
 DEP = REF.deployment_id
 NAME = "nx-dep-01abc"
@@ -459,3 +460,73 @@ def test_bearer_token_is_attached_and_rotated_tokens_are_reread(
     request = httpx.Request("GET", "https://k8s/x")
     next(_TokenAuth("static", None).auth_flow(request))
     assert request.headers["authorization"] == "Bearer static"
+
+
+# ------------------------------------------------- restart-free scaling and client certs
+def _template(kube: FakeKubeApi) -> dict[str, Any]:
+    return kube.objects[DEPLOYMENT_PATH]["spec"]["template"]
+
+
+async def test_changing_only_the_replica_count_does_not_touch_the_pod_template(
+    adapter: KubernetesClusterAdapter, kube: FakeKubeApi
+) -> None:
+    await adapter.apply(mock_spec(replicas=1, generation=1), REF)
+    first = _template(kube)
+    await adapter.apply(mock_spec(replicas=2, generation=2), REF)
+    second = _template(kube)
+    assert kube.objects[DEPLOYMENT_PATH]["spec"]["replicas"] == 2
+    assert second == first  # no pod restarts for a scale-out
+    deployment_meta = kube.objects[DEPLOYMENT_PATH]["metadata"]
+    assert deployment_meta["annotations"]["neuronix.io/generation"] == "2"  # latest applied
+
+    await adapter.apply(mock_spec(replicas=2, generation=3, params=MockParams(ttft_ms=99)), REF)
+    third = _template(kube)
+    assert third["metadata"]["labels"]["neuronix.io/generation"] == "3"  # a real change rolls pods
+    assert (
+        third["metadata"]["annotations"]["neuronix.io/template-hash"]
+        != (first["metadata"]["annotations"]["neuronix.io/template-hash"])
+    )
+
+
+async def test_generation_applied_waits_for_every_pod_to_run_the_current_template(
+    adapter: KubernetesClusterAdapter, kube: FakeKubeApi
+) -> None:
+    await adapter.apply(mock_spec(replicas=2, generation=1), REF)
+    kube.add_pod(DEP, "old-a", generation=1)
+    kube.add_pod(DEP, "old-b", generation=1)
+    assert (await adapter.observe(REF)).generation_applied == 1
+
+    await adapter.apply(mock_spec(replicas=2, generation=2, params=MockParams(ttft_ms=7)), REF)
+    assert (await adapter.observe(REF)).generation_applied == 1  # old pods still run
+    kube.pods.clear()
+    kube.add_pod(DEP, "new-a", generation=2)
+    kube.add_pod(DEP, "old-b", generation=1)  # mid-rollout
+    assert (await adapter.observe(REF)).generation_applied == 1
+    kube.pods.clear()
+    kube.add_pod(DEP, "new-a", generation=2)
+    kube.add_pod(DEP, "new-b", generation=2)
+    assert (await adapter.observe(REF)).generation_applied == 2
+
+    await adapter.apply(mock_spec(replicas=3, generation=3, params=MockParams(ttft_ms=7)), REF)
+    assert (await adapter.observe(REF)).generation_applied == 3  # scale-out only: nothing to roll
+
+
+def test_a_client_certificate_is_loaded_even_without_a_ca_or_with_skip_verify(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import ssl
+
+    from neuronix.clusters.adapters.kubernetes import KubeConnection, build_httpx_client
+
+    loaded: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        ssl.SSLContext,
+        "load_cert_chain",
+        lambda self, certfile, keyfile=None: loaded.append((certfile, keyfile or "")),
+    )
+    for insecure in (False, True):
+        conn = KubeConnection(
+            server="https://k8s", insecure=insecure, client_cert_pem="C", client_key_pem="K"
+        )
+        build_httpx_client(conn)
+    assert len(loaded) == 2  # the certificate reached the TLS context in both cases

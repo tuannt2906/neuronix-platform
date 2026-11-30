@@ -4,6 +4,8 @@ No I/O here, so every object is covered by golden-style tests and a changed prof
 as a diff. Everything cluster-specific comes from the profile; nothing is hard-coded.
 """
 
+import hashlib
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -14,6 +16,7 @@ from neuronix.runtimes.domain import ImageRef, ProbeSpec, WorkloadSpec
 MANAGED = "app.kubernetes.io/managed-by"
 L_DEPLOYMENT = "neuronix.io/deployment-id"
 L_GENERATION = "neuronix.io/generation"
+L_TEMPLATE_HASH = "neuronix.io/template-hash"
 L_NAME = "neuronix.io/name"
 L_ENGINE = "neuronix.io/engine"
 ENGINE = "engine"
@@ -35,6 +38,31 @@ class Rendered:
     service: dict[str, Any]
     pdb: dict[str, Any] | None
     route: dict[str, Any] | None  # Ingress or HTTPRoute, for the non-service-dns modes
+
+
+@dataclass(frozen=True)
+class TemplateState:
+    """What the cluster already runs: the pod template's content hash and the generation at which
+    that template last changed. A change that leaves the template alone (a replica count) keeps the
+    old value, so no pod restarts; the Deployment's own annotation tracks the latest generation."""
+
+    hash: str
+    generation: int
+
+
+def template_state(deployment: dict[str, Any] | None) -> TemplateState | None:
+    if not deployment:
+        return None
+    meta = deployment.get("spec", {}).get("template", {}).get("metadata", {})
+    digest = meta.get("annotations", {}).get(L_TEMPLATE_HASH)
+    generation = meta.get("labels", {}).get(L_GENERATION)
+    if digest is None or generation is None:
+        return None
+    return TemplateState(digest, int(generation))
+
+
+def _hash(content: Any) -> str:
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def selector(ref: WorkloadRef) -> dict[str, str]:
@@ -89,6 +117,7 @@ def render_workload(
     profile: ClusterProfile,
     *,
     fetcher_image: ImageRef | None,
+    previous: TemplateState | None = None,
 ) -> Rendered:
     p = profile.spec
     assert p.namespaces is not None  # guaranteed by the kubernetes profile validation
@@ -206,10 +235,15 @@ def render_workload(
 
     meta = {"name": name, "namespace": ns, "labels": labels, "annotations": annotations}
     meta = {k: v for k, v in meta.items() if v}
+    template_hash = _hash({"spec": pod_spec, "labels": labels, "annotations": annotations})
+    template_generation = (
+        previous.generation if previous and previous.hash == template_hash else spec.generation
+    )
     deployment = {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": meta,
+        # the latest generation applied; the pods only restart when the template itself changed
+        "metadata": {**meta, "annotations": {**annotations, L_GENERATION: str(spec.generation)}},
         "spec": {
             "replicas": spec.replicas,
             "revisionHistoryLimit": 2,
@@ -221,8 +255,8 @@ def render_workload(
             },
             "template": {
                 "metadata": {
-                    "labels": {**labels, L_GENERATION: str(spec.generation)},
-                    **({"annotations": annotations} if annotations else {}),
+                    "labels": {**labels, L_GENERATION: str(template_generation)},
+                    "annotations": {**annotations, L_TEMPLATE_HASH: template_hash},
                 },
                 "spec": pod_spec,
             },

@@ -20,6 +20,7 @@ from neuronix.clusters.adapters.kubernetes.render import (
     remote_url,
     render_workload,
     resource_name,
+    template_state,
 )
 from neuronix.clusters.domain import (
     ApplyResult,
@@ -35,6 +36,7 @@ from neuronix.clusters.domain import (
     WorkloadRef,
 )
 from neuronix.clusters.profile import ClusterProfile
+from neuronix.core.errors import PlatformError
 from neuronix.runtimes.domain import ImageRef, WorkloadSpec
 
 ApiProvider = Callable[[], Awaitable[KubeApi]]
@@ -143,7 +145,13 @@ class KubernetesClusterAdapter:
             async with self._lock:
                 if self._api is None:
                     assert self._provider is not None
-                    self._api = await self._provider()
+                    try:
+                        self._api = await self._provider()
+                    except PlatformError as exc:
+                        # A missing secret or a bad kubeconfig makes this cluster unusable, not the
+                        # platform: report it like an unreachable cluster, and retry next pass (the
+                        # failure is not cached, so a corrected Secret recovers on its own).
+                        raise ClusterUnavailable(exc.message) from exc
         return self._api
 
     # ------------------------------------------------------------------ paths
@@ -195,9 +203,16 @@ class KubernetesClusterAdapter:
 
     # -------------------------------------------------------------------- apply
     async def apply(self, spec: WorkloadSpec, ref: WorkloadRef) -> ApplyResult:
-        rendered = render_workload(spec, ref, self.profile, fetcher_image=self._fetcher_image)
         api = await self._kube()
-        before = await api.get(self._deployments(rendered.name))
+        name = resource_name(ref.deployment_id)
+        before = await api.get(self._deployments(name))
+        rendered = render_workload(
+            spec,
+            ref,
+            self.profile,
+            fetcher_image=self._fetcher_image,
+            previous=template_state(before),
+        )
         await api.apply(self._services(rendered.name), rendered.service)
         created, applied = await api.apply(self._deployments(rendered.name), rendered.deployment)
         await self._apply_optional(api, rendered)
@@ -227,7 +242,7 @@ class KubernetesClusterAdapter:
         if deployment is None:
             return WorkloadObservation(exists=False)
         pods = await self._pods_of(api, ref)
-        generations = [
+        pod_generations = [
             int(p["metadata"]["labels"][L_GENERATION])
             for p in pods
             if L_GENERATION in p.get("metadata", {}).get("labels", {})
@@ -235,6 +250,12 @@ class KubernetesClusterAdapter:
         template_generation = int(
             deployment["spec"]["template"]["metadata"]["labels"].get(L_GENERATION, 0)
         )
+        # Pods carry the generation at which their template last changed; the Deployment's
+        # annotation is the latest applied generation. Once every pod runs the current template
+        # the latest generation is rolled out; until then the oldest pod's generation is reported.
+        latest = int(deployment["metadata"].get("annotations", {}).get(L_GENERATION, 0))
+        rolled_out = all(g == template_generation for g in pod_generations)
+        generation_applied = latest if rolled_out else min(pod_generations)
         conditions: list[Condition] = []
         seen: set[Reason] = set()
         for pod in pods:
@@ -248,7 +269,7 @@ class KubernetesClusterAdapter:
             scheduled=sum(1 for p in pods if p.get("spec", {}).get("nodeName")),
             running=sum(1 for p in pods if _engine_running(p)),
             ready=sum(1 for p in pods if _is_ready(p)),
-            generation_applied=min(generations) if generations else template_generation,
+            generation_applied=generation_applied,
             conditions=tuple(conditions),
         )
 
