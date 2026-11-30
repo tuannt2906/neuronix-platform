@@ -8,11 +8,13 @@ from neuronix.core.clock import Clock
 from neuronix.core.context import current_request_id
 from neuronix.core.errors import (
     AuthenticationError,
+    ConflictError,
     InvalidRequestError,
     NotFoundError,
     PermissionDeniedError,
 )
 from neuronix.core.ids import PREFIX_API_KEY, PREFIX_PRINCIPAL, PREFIX_PROJECT, new_id
+from neuronix.core.logging import get_logger
 from neuronix.security.api_keys import (
     extract_bearer,
     generate_api_key,
@@ -38,13 +40,38 @@ from neuronix.security.ports import AuditSink, SecurityUnitOfWork
 _DUMMY_HMAC = hash_key("dummy-pepper", "dummy")
 
 
+class AccessDenied(PermissionDeniedError):
+    """A 403 that remembers who tried what, so the entry point can audit it (in its own
+    transaction: the request's transaction rolls back)."""
+
+    def __init__(self, principal_id: str, action: str, project_id: str | None) -> None:
+        super().__init__(details={"action": action})
+        self.principal_id = principal_id
+        self.action = action
+        self.project_id = project_id
+
+
+QUOTA_KEYS = ("rpm", "tpm", "concurrency")
+
+
+def _validated_quota(quota: dict[str, int] | None) -> dict[str, int] | None:
+    if not quota:
+        return None
+    unknown = set(quota) - set(QUOTA_KEYS)
+    if unknown:
+        raise InvalidRequestError(f"unknown quota key(s): {', '.join(sorted(unknown))}")
+    if any(not isinstance(v, int) or v < 1 for v in quota.values()):
+        raise InvalidRequestError("quota values must be positive integers")
+    return dict(quota)
+
+
 class Authorizer:
     def can(self, principal: Principal, action: Action, project_id: str | None) -> bool:
         return is_allowed(principal, action, project_id)
 
     def require(self, principal: Principal, action: Action, project_id: str | None) -> None:
         if not is_allowed(principal, action, project_id):
-            raise PermissionDeniedError(details={"action": action.value})
+            raise AccessDenied(principal.id, action.value, project_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,7 +162,27 @@ class AuthService:
             scopes=key.scopes,
             key_id=key.id,
             rate_limit_rpm=(key.rate_limit_override or {}).get("rpm"),
+            tpm_limit=(key.rate_limit_override or {}).get("tpm"),
+            concurrency_limit=(key.rate_limit_override or {}).get("concurrency"),
         )
+
+    async def record_denial(self, denied: AccessDenied) -> None:
+        """Audit a refused action. Never raises: auditing must not turn a 403 into a 500."""
+        try:
+            async with self._uow() as uow:
+                await uow.audit.add(
+                    AuditEntry(
+                        action="access.denied",
+                        actor_id=denied.principal_id,
+                        project_id=denied.project_id,
+                        request_id=current_request_id(),
+                        details={"attempted": denied.action},
+                    ),
+                    ts=self._clock.now(),
+                )
+                await uow.commit()
+        except Exception:
+            get_logger(__name__).warning("denial_audit_failed")
 
     async def create_api_key(
         self,
@@ -147,6 +194,7 @@ class AuthService:
         expires_in_days: int | None = None,
         service_account: str | None = None,
         role: Role = Role.INFERENCE,
+        quota: dict[str, int] | None = None,
     ) -> CreatedKey:
         """Create a key for ``actor`` or, with ``service_account``, for a new service principal."""
         self._authz.require(actor, Action.KEY_MANAGE, project_id)
@@ -181,6 +229,7 @@ class AuthService:
                 name=name,
                 scopes=wanted,
                 expires_at=now + timedelta(days=expires_in_days) if expires_in_days else None,
+                rate_limit_override=_validated_quota(quota),
             )
             await uow.api_keys.add(record)
             await write_audit(
@@ -195,6 +244,56 @@ class AuthService:
             )
             await uow.commit()
         return CreatedKey(record=record, full_key=generated.full_key)
+
+    async def rotate_api_key(
+        self, actor: Principal, key_id: str, *, grace_hours: int = 24
+    ) -> CreatedKey:
+        """Issue a replacement with the same owner, scopes, expiry and quota, then retire the old.
+
+        With a grace period both keys work until the old one expires, so clients can switch over
+        without downtime. ``grace_hours=0`` revokes the old key immediately.
+        """
+        if grace_hours < 0:
+            raise InvalidRequestError("grace_hours must not be negative")
+        now = self._clock.now()
+        async with self._uow() as uow:
+            old = await uow.api_keys.get(key_id)
+            if old is None:
+                raise NotFoundError("api key not found")
+            self._authz.require(actor, Action.KEY_MANAGE, old.project_id)
+            if not old.is_usable(now):
+                raise ConflictError("only an active key can be rotated")
+            generated = generate_api_key(self._env, self._pepper)
+            new = ApiKeyRecord(
+                id=new_id(PREFIX_API_KEY),
+                prefix=generated.prefix,
+                key_hmac=generated.key_hmac,
+                principal_id=old.principal_id,
+                project_id=old.project_id,
+                name=old.name,
+                scopes=old.scopes,
+                expires_at=old.expires_at,
+                rate_limit_override=old.rate_limit_override,
+            )
+            await uow.api_keys.add(new)
+            if grace_hours == 0:
+                await uow.api_keys.revoke(old.id, now)
+            else:
+                retire_at = now + timedelta(hours=grace_hours)
+                if old.expires_at is None or old.expires_at > retire_at:
+                    await uow.api_keys.set_expiry(old.id, retire_at)
+            await write_audit(
+                uow,
+                self._clock,
+                actor,
+                "api_key.rotate",
+                resource_type="api_key",
+                resource_id=new.id,
+                project_id=old.project_id,
+                details={"replaces": old.id, "grace_hours": grace_hours},
+            )
+            await uow.commit()
+        return CreatedKey(record=new, full_key=generated.full_key)
 
     async def list_api_keys(self, actor: Principal, project_id: str) -> list[ApiKeyRecord]:
         self._authz.require(actor, Action.KEY_MANAGE, project_id)

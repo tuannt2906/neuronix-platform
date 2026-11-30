@@ -172,6 +172,13 @@ class ApiKeyCreate(BaseModel):
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
     service_account: str | None = None
     role: Role = Role.INFERENCE
+    # per-key limits over the gateway defaults: requests per minute, tokens per minute and
+    # simultaneous requests
+    quota: dict[Literal["rpm", "tpm", "concurrency"], int] | None = None
+
+
+class ApiKeyRotate(BaseModel):
+    grace_hours: int = Field(default=24, ge=0, le=24 * 90)
 
 
 class ApiKeyOut(BaseModel):
@@ -184,6 +191,7 @@ class ApiKeyOut(BaseModel):
     expires_at: datetime | None
     revoked_at: datetime | None
     last_used_at: datetime | None
+    quota: dict[str, int] | None = None
 
     @classmethod
     def of(cls, k: ApiKeyRecord) -> "ApiKeyOut":
@@ -197,6 +205,7 @@ class ApiKeyOut(BaseModel):
             expires_at=k.expires_at,
             revoked_at=k.revoked_at,
             last_used_at=k.last_used_at,
+            quota=k.rate_limit_override,
         )
 
 

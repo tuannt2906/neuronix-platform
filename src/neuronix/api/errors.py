@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from neuronix.core.errors import PlatformError
 from neuronix.core.logging import get_logger
 from neuronix.monitoring.middleware import REQUEST_ID_HEADER, REQUEST_ID_SCOPE_KEY
+from neuronix.security.service import AccessDenied
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 _log = get_logger(__name__)
@@ -55,6 +56,13 @@ def problem(
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AccessDenied)
+    async def access_denied(request: Request, exc: AccessDenied) -> JSONResponse:
+        services = getattr(request.app.state, "services", None)
+        if services is not None:
+            await services.auth.record_denial(exc)  # its own transaction; never raises
+        return await platform_error(request, exc)
+
     @app.exception_handler(PlatformError)
     async def platform_error(request: Request, exc: PlatformError) -> JSONResponse:
         extra = {"details": exc.details} if exc.details else None

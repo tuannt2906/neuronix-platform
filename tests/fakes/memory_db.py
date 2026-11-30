@@ -118,6 +118,9 @@ class _Keys:
         self.db.keys[key_id] = replace(key, revoked_at=now)
         return True
 
+    async def set_expiry(self, key_id: str, expires_at: datetime) -> None:
+        self.db.keys[key_id] = replace(self.db.keys[key_id], expires_at=expires_at)
+
     async def touch(self, key_id: str, now: datetime) -> None:
         self.db.keys[key_id] = replace(self.db.keys[key_id], last_used_at=now)
 

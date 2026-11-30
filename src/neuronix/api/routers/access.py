@@ -5,7 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from neuronix.api.deps import CurrentPrincipal, Services
-from neuronix.api.schemas import ApiKeyCreate, ApiKeyCreated, ApiKeyOut, AuditOut, MeOut
+from neuronix.api.schemas import (
+    ApiKeyCreate,
+    ApiKeyCreated,
+    ApiKeyOut,
+    ApiKeyRotate,
+    AuditOut,
+    MeOut,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["access"])
 
@@ -27,8 +34,24 @@ async def create_api_key(
         expires_in_days=body.expires_in_days,
         service_account=body.service_account,
         role=body.role,
+        quota={str(k): v for k, v in body.quota.items()} if body.quota else None,
     )
     return ApiKeyCreated(**ApiKeyOut.of(created.record).model_dump(), key=created.full_key)
+
+
+@router.post(
+    "/api-keys/{key_id}/rotate",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ApiKeyCreated,
+)
+async def rotate_api_key(
+    key_id: str, services: Services, actor: CurrentPrincipal, body: ApiKeyRotate | None = None
+) -> ApiKeyCreated:
+    """Issue a replacement key; the old one keeps working for ``grace_hours`` (0 revokes it now)."""
+    rotated = await services.auth.rotate_api_key(
+        actor, key_id, grace_hours=(body or ApiKeyRotate()).grace_hours
+    )
+    return ApiKeyCreated(**ApiKeyOut.of(rotated.record).model_dump(), key=rotated.full_key)
 
 
 @router.get("/api-keys", response_model=list[ApiKeyOut])

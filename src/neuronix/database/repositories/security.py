@@ -145,6 +145,11 @@ class SqlApiKeyRepository:
         )
         return bool(result.rowcount)  # type: ignore[attr-defined]
 
+    async def set_expiry(self, key_id: str, expires_at: datetime) -> None:
+        await self._s.execute(
+            update(ApiKeyRow).where(ApiKeyRow.id == key_id).values(expires_at=expires_at)
+        )
+
     async def touch(self, key_id: str, now: datetime) -> None:
         await self._s.execute(
             update(ApiKeyRow).where(ApiKeyRow.id == key_id).values(last_used_at=now)

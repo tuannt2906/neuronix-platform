@@ -68,6 +68,8 @@ class Principal:
     scopes: frozenset[str] = ALL_SCOPES
     key_id: str | None = None
     rate_limit_rpm: int | None = None  # per-key override of the gateway default
+    tpm_limit: int | None = None  # tokens per minute (per key)
+    concurrency_limit: int | None = None  # simultaneous in-flight requests (per key)
 
     @property
     def is_platform_admin(self) -> bool:
