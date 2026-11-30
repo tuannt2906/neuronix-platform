@@ -58,7 +58,7 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(PlatformError)
     async def platform_error(request: Request, exc: PlatformError) -> JSONResponse:
         extra = {"details": exc.details} if exc.details else None
-        return problem(
+        response = problem(
             request,
             status=exc.http_status,
             code=exc.code,
@@ -66,6 +66,9 @@ def register_error_handlers(app: FastAPI) -> None:
             detail=exc.message,
             extra=extra,
         )
+        if exc.http_status == 401:
+            response.headers["WWW-Authenticate"] = "Bearer"
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
