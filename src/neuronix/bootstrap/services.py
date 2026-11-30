@@ -17,6 +17,7 @@ from neuronix.core.clock import Clock
 from neuronix.core.errors import ConfigurationError
 from neuronix.database.uow import SqlUnitOfWork
 from neuronix.deployment.clusters import ClusterService
+from neuronix.deployment.metrics import DeploymentMetrics
 from neuronix.deployment.reconciler import DeploymentReconciler, RuntimeImageConfig
 from neuronix.deployment.service import DeploymentService
 from neuronix.models.adapters.hf import DisabledHub, HuggingFaceHub
@@ -69,6 +70,7 @@ async def build_services(
     *,
     factory: ClusterAdapterFactory | None = None,
     serving_http: ServingHttp | None = None,
+    deployment_metrics: DeploymentMetrics | None = None,
 ) -> Built:
     """Wire the services. ``factory`` and ``serving_http`` replace the cluster adapters and the
     readiness HTTP client (used by tests to run the whole platform without a cluster)."""
@@ -190,6 +192,7 @@ async def build_services(
         publisher=notifier,
         clock=clock,
         concurrency=settings.controller.concurrency,
+        metrics=deployment_metrics,
     )
     configured = frozenset(images)
     services = ApiServices(

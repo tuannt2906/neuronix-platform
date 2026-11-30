@@ -30,6 +30,7 @@ from neuronix.core.logging import get_logger
 from neuronix.database.engine import create_engine, create_session_factory, ping
 from neuronix.database.repositories.routing import snapshot_loader
 from neuronix.database.uow import SqlUnitOfWork
+from neuronix.deployment.metrics import DeploymentMetrics
 from neuronix.gateway.app import create_app as create_gateway_app
 from neuronix.gateway.auth import CachedAuthenticator
 from neuronix.gateway.deps import GatewayServices
@@ -231,7 +232,14 @@ async def run_worker_process(
     registry = CollectorRegistry()
     w, c = settings.worker, settings.controller
 
-    built = await build_services(settings, provider, session_factory, SystemClock(), redis)
+    built = await build_services(
+        settings,
+        provider,
+        session_factory,
+        SystemClock(),
+        redis,
+        deployment_metrics=DeploymentMetrics(registry),
+    )
     handlers = {**default_handlers(), **{h.kind: h for h in built.handlers}}
     if not built.catalog.all():
         _log.warning(

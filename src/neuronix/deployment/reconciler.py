@@ -31,6 +31,7 @@ from neuronix.deployment.domain import (
     Transition,
     next_state,
 )
+from neuronix.deployment.metrics import DeploymentMetrics
 from neuronix.deployment.ports import DeploymentUnitOfWork, EndpointPublisher
 from neuronix.runtimes.domain import ImageRef, ModelInfo, ResourceSpec, WorkloadRequest
 from neuronix.runtimes.ports import ServingHttp
@@ -59,6 +60,7 @@ class DeploymentReconciler:
         publisher: EndpointPublisher,
         clock: Clock,
         concurrency: int = 8,
+        metrics: DeploymentMetrics | None = None,
     ) -> None:
         self._uow = uow_factory
         self._runtimes = runtimes
@@ -69,11 +71,17 @@ class DeploymentReconciler:
         self._publisher = publisher
         self._clock = clock
         self._sem = asyncio.Semaphore(concurrency)
+        self._metrics = metrics
 
     # ------------------------------------------------------------------- entry points
     async def resync_all(self) -> None:
         async with self._uow() as uow:
             pending = await uow.deployments.list_unfinished()
+        if self._metrics is not None:
+            counts: dict[DeploymentState, int] = {}
+            for d in pending:
+                counts[d.state] = counts.get(d.state, 0) + 1
+            self._metrics.observe_states(counts)
         await asyncio.gather(*(self._guarded(d.id) for d in pending))
 
     async def _guarded(self, deployment_id: str) -> None:
@@ -135,6 +143,8 @@ class DeploymentReconciler:
                     }
             except ClusterUnavailable as exc:
                 detail = exc.message
+            if self._metrics is not None:
+                self._metrics.observe_cluster(profile.name, status == "ready")
             async with self._uow() as uow:
                 await uow.clusters.set_status(
                     profile.name, status, detail, inventory, self._clock.now()
