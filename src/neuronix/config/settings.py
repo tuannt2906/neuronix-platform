@@ -51,13 +51,40 @@ class RedisSettings(_Section):
 
 
 class ObjectStorageSettings(_Section):
-    """S3-compatible artifact store (MinIO locally). Consumed from Phase 2 onwards."""
+    """S3-compatible artifact store (RustFS locally, any S3 in production)."""
 
-    endpoint_url: str | None = None
+    endpoint_url: str | None = None  # reachable by the platform processes
+    # Presigned URLs are signed for a host, so clients outside the network need their own endpoint.
+    public_endpoint_url: str | None = None  # defaults to endpoint_url
     bucket: str = "neuronix-models"
-    region: str | None = None
+    region: str = "us-east-1"
     access_key_ref: SecretRef | None = None
     secret_key_ref: SecretRef | None = None
+    presign_ttl_seconds: int = Field(default=3600, ge=60, le=7 * 24 * 3600)
+    part_size_mib: int = Field(default=64, ge=5, le=5 * 1024)  # also the single-PUT limit
+    upload_session_ttl_seconds: int = Field(default=24 * 3600, ge=300)
+
+
+class RegistrySettings(_Section):
+    """Optional mirror of model versions into MLflow (ADR-0006). Postgres stays authoritative."""
+
+    backend: Literal["none", "mlflow"] = "none"
+    mlflow_tracking_uri: str | None = None
+    mlflow_token_ref: SecretRef | None = None
+
+
+class HubSettings(_Section):
+    """Hugging Face-compatible hub used by model import. Disabled until an endpoint is set."""
+
+    endpoint_url: str | None = None
+    token_ref: SecretRef | None = None
+    request_timeout_seconds: float = Field(default=60.0, gt=0)
+
+
+class SecuritySettings(_Section):
+    # HMAC key for API-key hashing. Rotating it invalidates every issued key.
+    api_key_pepper_ref: SecretRef = "env://NEURONIX_API_KEY_PEPPER"
+    last_used_update_seconds: int = Field(default=60, ge=1)
 
 
 class ApiSettings(_Section):
@@ -163,6 +190,9 @@ class Settings(BaseSettings):
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     redis: RedisSettings = Field(default_factory=RedisSettings)
     storage: ObjectStorageSettings = Field(default_factory=ObjectStorageSettings)
+    registry: RegistrySettings = Field(default_factory=RegistrySettings)
+    hub: HubSettings = Field(default_factory=HubSettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
     api: ApiSettings = Field(default_factory=ApiSettings)
     gateway: GatewaySettings = Field(default_factory=GatewaySettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)

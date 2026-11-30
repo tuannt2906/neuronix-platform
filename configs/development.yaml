@@ -6,3 +6,5 @@ observability:
 clusters:
   profile_files:
     - configs/clusters/local-docker.yaml
+hub:
+  endpoint_url: https://huggingface.co
