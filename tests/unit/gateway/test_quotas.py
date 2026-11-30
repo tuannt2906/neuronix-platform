@@ -182,3 +182,47 @@ async def test_auth_rejections_are_counted_without_a_database_row_per_attempt(
     assert (await post(gw)).status_code == 403
     assert gw.metric("neuronix_gateway_auth_rejections_total", code="invalid_api_key") == 1
     assert gw.metric("neuronix_gateway_auth_rejections_total", code="permission_denied") == 1
+
+
+# --------------------------------------------------------------------------- Redis is down
+class BrokenRedis:
+    async def xadd(self, *args: object, **kwargs: object) -> None:
+        raise ConnectionError("redis down")
+
+    def pipeline(self, transaction: bool = False) -> "BrokenRedis":
+        return self
+
+    def incr(self, *args: object) -> None: ...
+
+    def expire(self, *args: object) -> None: ...
+
+    async def execute(self) -> list[int]:
+        raise ConnectionError("redis down")
+
+
+async def test_with_redis_down_usage_is_dropped_and_unlimited_keys_are_unaffected() -> None:
+    from datetime import UTC, datetime
+
+    from neuronix.core.usage import UsageEvent
+    from neuronix.gateway.usage import RedisUsageStream
+
+    event = UsageEvent(
+        ts=datetime(2026, 1, 1, tzinfo=UTC),
+        model_name="m",
+        endpoint="chat",
+        status_code=200,
+        duration_ms=1,
+    )
+    await RedisUsageStream(BrokenRedis()).emit(event)  # must not raise: a request never fails on it
+
+
+async def test_with_redis_down_limited_keys_follow_the_failure_policy() -> None:
+    from neuronix.core.errors import DependencyUnavailableError
+    from neuronix.gateway.limits import RedisRateLimiter
+
+    closed = RedisRateLimiter(BrokenRedis())
+    with pytest.raises(DependencyUnavailableError) as exc:
+        await closed.check("k", 10)
+    assert exc.value.http_status == 503
+    assert exc.value.headers == {"Retry-After": "5"}
+    await RedisRateLimiter(BrokenRedis(), fail_open=True).check("k", 10)  # serve rather than refuse

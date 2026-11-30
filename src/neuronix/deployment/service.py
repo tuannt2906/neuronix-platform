@@ -29,7 +29,7 @@ from neuronix.deployment.domain import (
 )
 from neuronix.deployment.ports import DeploymentUnitOfWork
 from neuronix.gpu.domain import fit
-from neuronix.models.domain import VersionStatus
+from neuronix.models.domain import ApprovalStatus, VersionStatus
 from neuronix.runtimes.domain import ModelInfo, ResourceSpec
 from neuronix.runtimes.registry import RuntimeRegistry
 from neuronix.security.domain import Action, Principal
@@ -69,6 +69,7 @@ class DeploymentService:
         configured_engines: frozenset[str],
         clock: Clock,
         authorizer: Authorizer | None = None,
+        approval_environments: frozenset[str] = frozenset(),
     ) -> None:
         self._uow = uow_factory
         self._runtimes = runtimes
@@ -76,6 +77,7 @@ class DeploymentService:
         self._configured = configured_engines
         self._clock = clock
         self._authz = authorizer or Authorizer()
+        self._approval_environments = approval_environments
 
     # ------------------------------------------------------------------ create
     async def create(
@@ -107,6 +109,16 @@ class DeploymentService:
             if version.status is not VersionStatus.READY:
                 raise ConflictError(f"version is {version.status.value}, not ready")
 
+            environment = profile.spec.environment
+            if environment in self._approval_environments:
+                approval = await uow.versions.get_approval(version.id, environment)
+                if approval is None or approval.status is not ApprovalStatus.APPROVED:
+                    raise UnprocessableError(
+                        f"cluster {cmd.cluster!r} is a {environment} environment: version "
+                        f"{cmd.version!r} needs an approval for it "
+                        "(POST /api/v1/models/{id}/versions/{version}/approvals)",
+                        code="approval_required",
+                    )
             if idem := idempotency_key:
                 existing = await uow.deployments.get_by_idempotency_key(model.project_id, idem)
                 if existing is not None:

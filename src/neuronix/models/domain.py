@@ -82,6 +82,33 @@ class ModelVersion:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+class ApprovalStatus(StrEnum):
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True, slots=True)
+class Approval:
+    """A decision that a model version may (or may not) run in an environment."""
+
+    version_id: str
+    environment: str
+    status: ApprovalStatus
+    decided_by: str | None
+    decided_at: datetime
+
+
+_ENVIRONMENT = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+
+
+def validate_environment(environment: str) -> str:
+    if not _ENVIRONMENT.match(environment):
+        raise InvalidRequestError(
+            "environment must be lowercase letters, digits and '-' (max 63 chars)"
+        )
+    return environment
+
+
 @dataclass(frozen=True, slots=True)
 class FileSpec:
     path: str

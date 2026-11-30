@@ -7,8 +7,16 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from neuronix.database.orm import DeploymentRow, ModelRow, ModelUploadRow, ModelVersionRow
+from neuronix.database.orm import (
+    DeploymentRow,
+    ModelRow,
+    ModelUploadRow,
+    ModelVersionRow,
+    VersionApprovalRow,
+)
 from neuronix.models.domain import (
+    Approval,
+    ApprovalStatus,
     Model,
     ModelVersion,
     Task,
@@ -153,9 +161,47 @@ def _version_values(v: ModelVersion) -> dict[str, object]:
     }
 
 
+def _approval(row: VersionApprovalRow) -> Approval:
+    return Approval(
+        row.version_id, row.environment, ApprovalStatus(row.status), row.decided_by, row.created_at
+    )
+
+
 class SqlVersionRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
+
+    async def get_approval(self, version_id: str, environment: str) -> Approval | None:
+        row = await self._s.get(VersionApprovalRow, (version_id, environment))
+        return _approval(row) if row else None
+
+    async def set_approval(self, approval: Approval) -> None:
+        row = await self._s.get(VersionApprovalRow, (approval.version_id, approval.environment))
+        if row is None:
+            self._s.add(
+                VersionApprovalRow(
+                    version_id=approval.version_id,
+                    environment=approval.environment,
+                    status=approval.status.value,
+                    decided_by=approval.decided_by,
+                    created_at=approval.decided_at,
+                )
+            )
+        else:
+            row.status = approval.status.value
+            row.decided_by = approval.decided_by
+            row.created_at = approval.decided_at
+        await self._s.flush()
+
+    async def list_approvals(self, version_id: str) -> list[Approval]:
+        rows = (
+            await self._s.execute(
+                select(VersionApprovalRow)
+                .where(VersionApprovalRow.version_id == version_id)
+                .order_by(VersionApprovalRow.environment)
+            )
+        ).scalars()
+        return [_approval(r) for r in rows]
 
     async def add(self, version: ModelVersion) -> None:
         self._s.add(

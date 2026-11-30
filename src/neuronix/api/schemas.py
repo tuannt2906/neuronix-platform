@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from neuronix.models.domain import Model, ModelVersion, Task
+from neuronix.models.domain import Approval, Model, ModelVersion, Task
 from neuronix.models.service import UploadInit
 from neuronix.security.domain import ApiKeyRecord, AuditRecord, Principal, Role
 
@@ -51,6 +51,29 @@ class VersionCreate(BaseModel):
     license: str | None = None
     extra: dict[str, Any] = Field(default_factory=dict)
     source: Literal["upload", "hub"] = "upload"
+
+
+class ApprovalIn(BaseModel):
+    environment: str
+    decision: Literal["approved", "rejected"] = "approved"
+
+
+class ApprovalOut(_Out):
+    version_id: str
+    environment: str
+    status: str
+    decided_by: str | None
+    decided_at: datetime
+
+    @classmethod
+    def of(cls, a: Approval) -> "ApprovalOut":
+        return cls(
+            version_id=a.version_id,
+            environment=a.environment,
+            status=a.status.value,
+            decided_by=a.decided_by,
+            decided_at=a.decided_at,
+        )
 
 
 class VersionOut(_Out):

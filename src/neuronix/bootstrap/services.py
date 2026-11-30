@@ -204,6 +204,7 @@ async def build_services(
             catalog=catalog,
             configured_engines=configured,
             clock=clock,
+            approval_environments=frozenset(settings.approvals.required_environments),
         ),
         aliases=AliasService(uow_factory=uow, clock=clock),
         clusters=ClusterService(uow_factory=uow, catalog=catalog),

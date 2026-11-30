@@ -6,6 +6,8 @@ from fastapi import APIRouter, Query, Response, status
 
 from neuronix.api.deps import CurrentPrincipal, Services
 from neuronix.api.schemas import (
+    ApprovalIn,
+    ApprovalOut,
     ImportIn,
     ImportOut,
     ModelCreate,
@@ -18,7 +20,7 @@ from neuronix.api.schemas import (
     VersionOut,
 )
 from neuronix.core.pagination import Page
-from neuronix.models.domain import FileSpec, VersionSource
+from neuronix.models.domain import ApprovalStatus, FileSpec, VersionSource
 from neuronix.registry.domain import CompletedPart
 
 router = APIRouter(prefix="/api/v1/models", tags=["models"])
@@ -102,6 +104,28 @@ async def list_versions(
     model_id: str, services: Services, actor: CurrentPrincipal
 ) -> list[VersionOut]:
     return [VersionOut.of(v) for v in await services.models.list_versions(actor, model_id)]
+
+
+@router.post(
+    "/{model_id}/versions/{version}/approvals",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ApprovalOut,
+)
+async def decide_approval(
+    model_id: str, version: str, body: ApprovalIn, services: Services, actor: CurrentPrincipal
+) -> ApprovalOut:
+    decision = ApprovalStatus(body.decision)
+    return ApprovalOut.of(
+        await services.models.decide_approval(actor, model_id, version, body.environment, decision)
+    )
+
+
+@router.get("/{model_id}/versions/{version}/approvals", response_model=list[ApprovalOut])
+async def list_approvals(
+    model_id: str, version: str, services: Services, actor: CurrentPrincipal
+) -> list[ApprovalOut]:
+    approvals = await services.models.list_approvals(actor, model_id, version)
+    return [ApprovalOut.of(a) for a in approvals]
 
 
 @router.get("/{model_id}/versions/{version}", response_model=VersionOut)

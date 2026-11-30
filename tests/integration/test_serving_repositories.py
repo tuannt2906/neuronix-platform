@@ -358,3 +358,35 @@ async def test_the_snapshot_attaches_upstream_tokens_to_remote_endpoints_only(
     assert only("remote").bearer == "spoke-token"
     assert only("home").bearer is None  # in-cluster/container endpoints never get one
     assert only("open").bearer is None  # a remote cluster without a configured token
+
+
+async def test_version_approvals_are_stored_per_environment_and_replaced_on_a_new_decision(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    from neuronix.models.domain import Approval, ApprovalStatus
+
+    await seed(sessions)
+    async with SqlUnitOfWork(sessions) as uow:
+        assert await uow.versions.get_approval("ver_1", "production") is None
+        await uow.versions.set_approval(
+            Approval("ver_1", "production", ApprovalStatus.REJECTED, None, NOW)
+        )
+        await uow.versions.set_approval(
+            Approval("ver_1", "staging", ApprovalStatus.APPROVED, None, NOW)
+        )
+        await uow.commit()
+    later = NOW + timedelta(hours=1)
+    async with SqlUnitOfWork(sessions) as uow:
+        await uow.versions.set_approval(
+            Approval("ver_1", "production", ApprovalStatus.APPROVED, None, later)
+        )
+        await uow.commit()
+    async with SqlUnitOfWork(sessions) as uow:
+        got = await uow.versions.get_approval("ver_1", "production")
+        assert got is not None
+        assert (got.status, got.decided_at) == (ApprovalStatus.APPROVED, later)
+        listed = await uow.versions.list_approvals("ver_1")
+        assert [(a.environment, a.status) for a in listed] == [
+            ("production", ApprovalStatus.APPROVED),
+            ("staging", ApprovalStatus.APPROVED),
+        ]

@@ -16,7 +16,13 @@ from neuronix.deployment.domain import (
     DeploymentState,
     EndpointRecord,
 )
-from neuronix.models.domain import Model, ModelVersion, UploadSession, UploadStatus
+from neuronix.models.domain import (
+    Approval,
+    Model,
+    ModelVersion,
+    UploadSession,
+    UploadStatus,
+)
 from neuronix.router.aliases import Alias
 from neuronix.security.domain import (
     ApiKeyRecord,
@@ -42,6 +48,7 @@ class MemoryDb:
     uploads: dict[str, UploadSession] = field(default_factory=dict)
     jobs: list[dict[str, Any]] = field(default_factory=list)
     versions_in_use: set[str] = field(default_factory=set)
+    approvals: dict[tuple[str, str], Approval] = field(default_factory=dict)
     deployments: dict[str, Deployment] = field(default_factory=dict)
     events: list[DeploymentEvent] = field(default_factory=list)
     endpoints: dict[str, dict[str, EndpointRecord]] = field(default_factory=dict)
@@ -223,6 +230,18 @@ class _Versions:
 
     async def update(self, version: ModelVersion) -> None:
         self.db.versions[version.id] = version
+
+    async def get_approval(self, version_id: str, environment: str) -> Approval | None:
+        return self.db.approvals.get((version_id, environment))
+
+    async def set_approval(self, approval: Approval) -> None:
+        self.db.approvals[(approval.version_id, approval.environment)] = approval
+
+    async def list_approvals(self, version_id: str) -> list[Approval]:
+        return sorted(
+            (a for (v, _), a in self.db.approvals.items() if v == version_id),
+            key=lambda a: a.environment,
+        )
 
     async def in_use(self, version_ids: list[str]) -> list[str]:
         live = {

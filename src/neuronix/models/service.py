@@ -13,6 +13,8 @@ from neuronix.core.ids import new_id
 from neuronix.core.pagination import decode_cursor, encode_cursor
 from neuronix.models.domain import (
     MAX_FILES_PER_VERSION,
+    Approval,
+    ApprovalStatus,
     FileSpec,
     Model,
     ModelVersion,
@@ -24,6 +26,7 @@ from neuronix.models.domain import (
     VersionStatus,
     plan_parts,
     validate_engines,
+    validate_environment,
     validate_model_name,
     validate_sha256,
     validate_version,
@@ -272,6 +275,47 @@ class ModelService:
         if found is None:
             raise NotFoundError("version not found")
         return found
+
+    async def decide_approval(
+        self,
+        actor: Principal,
+        model_id: str,
+        version: str,
+        environment: str,
+        decision: ApprovalStatus,
+    ) -> Approval:
+        """Approve or reject a ready version for an environment. Clusters of an environment listed
+        in ``approvals.required_environments`` only run versions approved for it."""
+        validate_environment(environment)
+        async with self._uow() as uow:
+            model = await self._load_model(uow, actor, model_id, Action.APPROVAL_WRITE)
+            found = await uow.versions.get(model_id, version)
+            if found is None:
+                raise NotFoundError("version not found")
+            if found.status is not VersionStatus.READY:
+                raise ConflictError(f"version is {found.status.value}, not ready")
+            approval = Approval(found.id, environment, decision, actor.id, self._clock.now())
+            await uow.versions.set_approval(approval)
+            await write_audit(
+                uow,
+                self._clock,
+                actor,
+                f"version.{decision.value}",
+                resource_type="model_version",
+                resource_id=found.id,
+                project_id=model.project_id,
+                details={"environment": environment, "model": model.name, "version": version},
+            )
+            await uow.commit()
+        return approval
+
+    async def list_approvals(self, actor: Principal, model_id: str, version: str) -> list[Approval]:
+        async with self._uow() as uow:
+            await self._load_model(uow, actor, model_id, Action.MODEL_READ)
+            found = await uow.versions.get(model_id, version)
+            if found is None:
+                raise NotFoundError("version not found")
+            return await uow.versions.list_approvals(found.id)
 
     async def list_versions(self, actor: Principal, model_id: str) -> list[ModelVersion]:
         return (await self.get_model(actor, model_id)).versions

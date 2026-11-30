@@ -6,7 +6,7 @@ from datetime import datetime
 from types import TracebackType
 from typing import Protocol, Self
 
-from neuronix.models.domain import Model, ModelVersion, UploadSession
+from neuronix.models.domain import Approval, Model, ModelVersion, UploadSession
 from neuronix.security.ports import AuditRepository, ProjectRepository
 
 
@@ -36,6 +36,10 @@ class VersionRepository(Protocol):
     async def in_use(self, version_ids: list[str]) -> list[str]:
         """Which of these versions are referenced by a non-terminated deployment."""
         ...
+
+    async def get_approval(self, version_id: str, environment: str) -> Approval | None: ...
+    async def set_approval(self, approval: Approval) -> None: ...
+    async def list_approvals(self, version_id: str) -> list[Approval]: ...
 
 
 class UploadRepository(Protocol):

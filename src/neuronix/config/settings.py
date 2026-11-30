@@ -132,6 +132,12 @@ class GatewaySettings(_Section):
     breaker_cooldown_seconds: float = Field(default=30.0, gt=0)
 
 
+class ApprovalSettings(_Section):
+    """Promotion policy: clusters of these environments only run versions approved for them."""
+
+    required_environments: list[str] = Field(default_factory=lambda: ["production"])
+
+
 class ControllerSettings(_Section):
     resync_seconds: float = Field(default=5.0, gt=0)
     cluster_sync_seconds: float = Field(default=60.0, gt=0)
@@ -238,6 +244,7 @@ class Settings(BaseSettings):
     gateway: GatewaySettings = Field(default_factory=GatewaySettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
     controller: ControllerSettings = Field(default_factory=ControllerSettings)
+    approvals: ApprovalSettings = Field(default_factory=ApprovalSettings)
     clusters: ClusterSourceSettings = Field(default_factory=ClusterSourceSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
 
