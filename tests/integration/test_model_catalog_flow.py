@@ -4,6 +4,7 @@ Everything the platform does is exercised through its public surface: the manage
 ASGI, presigned URLs used by a plain HTTP client, and the worker's job runner.
 """
 
+import dataclasses
 import hashlib
 import os
 from collections.abc import AsyncIterator
@@ -17,7 +18,6 @@ from tests.fakes.artifact_clients import HttpClient
 from tests.s3_fixtures import S3Endpoint
 
 from neuronix.api.app import create_app
-from neuronix.api.deps import ApiServices
 from neuronix.bootstrap.services import Built, build_services
 from neuronix.config.secrets import EnvFileSecretProvider
 from neuronix.config.settings import Settings
@@ -265,7 +265,7 @@ async def test_upload_without_checksums_is_ready_immediately_and_syncs_the_regis
         clock=SystemClock(),
         config=ModelServiceConfig(part_size_bytes=5 * MIB, registry_sync=True),
     )
-    services = ApiServices(auth=env.built.services.auth, models=models)
+    services = dataclasses.replace(env.built.services, models=models)
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(
             app=create_app(settings=Settings(), readiness_checks={}, services=services)

@@ -9,7 +9,15 @@ from datetime import datetime
 from types import TracebackType
 from typing import Any, Self
 
+from neuronix.deployment.domain import (
+    ClusterRecord,
+    Deployment,
+    DeploymentEvent,
+    DeploymentState,
+    EndpointRecord,
+)
 from neuronix.models.domain import Model, ModelVersion, UploadSession, UploadStatus
+from neuronix.router.aliases import Alias
 from neuronix.security.domain import (
     ApiKeyRecord,
     AuditEntry,
@@ -19,6 +27,7 @@ from neuronix.security.domain import (
     ProjectRecord,
     Role,
 )
+from tests.fakes import memory_serving
 
 
 @dataclass
@@ -33,6 +42,12 @@ class MemoryDb:
     uploads: dict[str, UploadSession] = field(default_factory=dict)
     jobs: list[dict[str, Any]] = field(default_factory=list)
     versions_in_use: set[str] = field(default_factory=set)
+    deployments: dict[str, Deployment] = field(default_factory=dict)
+    events: list[DeploymentEvent] = field(default_factory=list)
+    endpoints: dict[str, dict[str, EndpointRecord]] = field(default_factory=dict)
+    clusters: dict[str, ClusterRecord] = field(default_factory=dict)
+    aliases: dict[str, Alias] = field(default_factory=dict)
+    usage: list[dict[str, Any]] = field(default_factory=list)
 
     def uow(self) -> "MemoryUow":
         return MemoryUow(self)
@@ -207,7 +222,12 @@ class _Versions:
         self.db.versions[version.id] = version
 
     async def in_use(self, version_ids: list[str]) -> list[str]:
-        return [v for v in version_ids if v in self.db.versions_in_use]
+        live = {
+            d.model_version_id
+            for d in self.db.deployments.values()
+            if d.state is not DeploymentState.TERMINATED
+        }
+        return [v for v in version_ids if v in self.db.versions_in_use or v in live]
 
 
 class _Uploads:
@@ -259,6 +279,10 @@ class MemoryUow:
         self.versions = _Versions(db)
         self.uploads = _Uploads(db)
         self.jobs = _Jobs(db)
+        self.deployments = memory_serving.Deployments(db)
+        self.clusters = memory_serving.Clusters(db)
+        self.aliases = memory_serving.Aliases(db)
+        self.usage = memory_serving.Usage(db)
 
     async def __aenter__(self) -> Self:
         return self

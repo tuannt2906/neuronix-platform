@@ -8,7 +8,6 @@ import pytest
 from tests.unit.world import World
 
 from neuronix.api.app import create_app
-from neuronix.api.deps import ApiServices
 from neuronix.config.settings import Settings
 
 
@@ -21,7 +20,7 @@ async def api(world: World) -> AsyncIterator[httpx.AsyncClient]:
     app = create_app(
         settings=Settings(),
         readiness_checks={},
-        services=ApiServices(auth=world.auth, models=world.models),
+        services=world.api_services,
     )
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:

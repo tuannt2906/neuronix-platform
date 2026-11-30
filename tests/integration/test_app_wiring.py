@@ -1,5 +1,6 @@
 """The real composition root against real Postgres and Redis (no mocks of either)."""
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import httpx
@@ -64,12 +65,16 @@ async def test_api_is_ready_with_database_and_redis(api: httpx.AsyncClient) -> N
     assert r.json() == {"status": "ready", "checks": {"database": "ok", "redis": "ok"}}
 
 
-async def test_gateway_is_ready_with_redis(gateway: httpx.AsyncClient) -> None:
+async def test_gateway_is_ready_once_its_snapshot_has_loaded(gateway: httpx.AsyncClient) -> None:
     assert (await gateway.get("/health")).status_code == 200
-    r = await gateway.get("/ready")
-    assert r.status_code == 200
-    assert r.json() == {"status": "ready", "checks": {"redis": "ok"}}
-    assert (await gateway.get("/v1/models")).json() == {"object": "list", "data": []}
+    async with asyncio.timeout(10):
+        while (r := await gateway.get("/ready")).status_code != 200:  # noqa: ASYNC110 - polling
+            await asyncio.sleep(0.1)
+    assert r.json() == {
+        "status": "ready",
+        "checks": {"database": "ok", "redis": "ok", "endpoints": "ok"},
+    }
+    assert (await gateway.get("/v1/models")).status_code == 401  # the API is authenticated
 
 
 async def test_api_reports_not_ready_when_redis_is_unreachable(database_url: str) -> None:
