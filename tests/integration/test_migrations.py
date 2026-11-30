@@ -10,7 +10,18 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from neuronix.database import migrate
 from neuronix.database.orm import Base
 
-EXPECTED_TABLES = {"projects", "principals", "role_bindings", "api_keys", "audit_logs", "jobs"}
+EXPECTED_TABLES = {
+    "projects",
+    "principals",
+    "role_bindings",
+    "api_keys",
+    "audit_logs",
+    "jobs",
+    "models",
+    "model_versions",
+    "model_uploads",
+    "version_approvals",
+}
 
 
 async def tables(url: str) -> set[str]:

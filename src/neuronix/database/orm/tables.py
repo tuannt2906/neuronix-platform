@@ -97,6 +97,7 @@ class ApiKeyRow(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     prefix: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True)
     key_hmac: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     principal_id: Mapped[str] = mapped_column(
         ForeignKey("principals.id", ondelete="CASCADE"), nullable=False

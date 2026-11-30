@@ -11,6 +11,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
+from tests.s3_fixtures import s3_endpoint, s3_http_client, s3_store  # noqa: F401
 
 from neuronix.database import migrate
 

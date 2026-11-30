@@ -1,25 +1,53 @@
-"""Unit of Work: one transaction, with the repositories bound to its session."""
+"""Unit of Work: one transaction, with every repository bound to its session."""
 
 from types import TracebackType
 from typing import Self
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from neuronix.database.repositories.catalog import (
+    SqlModelRepository,
+    SqlUploadRepository,
+    SqlVersionRepository,
+)
 from neuronix.database.repositories.jobs import SqlJobRepository
+from neuronix.database.repositories.security import (
+    SqlApiKeyRepository,
+    SqlAuditRepository,
+    SqlPrincipalRepository,
+    SqlProjectRepository,
+    SqlRoleBindingRepository,
+)
 
 
 class SqlUnitOfWork:
-    """Structurally satisfies ``workers.ports.JobUnitOfWork``. Rolls back unless committed."""
+    """Structurally satisfies the per-module unit-of-work ports. Rolls back unless committed."""
 
     jobs: SqlJobRepository
+    projects: SqlProjectRepository
+    principals: SqlPrincipalRepository
+    role_bindings: SqlRoleBindingRepository
+    api_keys: SqlApiKeyRepository
+    audit: SqlAuditRepository
+    models: SqlModelRepository
+    versions: SqlVersionRepository
+    uploads: SqlUploadRepository
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
         self._session: AsyncSession | None = None
 
     async def __aenter__(self) -> Self:
-        self._session = self._session_factory()
-        self.jobs = SqlJobRepository(self._session)
+        s = self._session = self._session_factory()
+        self.jobs = SqlJobRepository(s)
+        self.projects = SqlProjectRepository(s)
+        self.principals = SqlPrincipalRepository(s)
+        self.role_bindings = SqlRoleBindingRepository(s)
+        self.api_keys = SqlApiKeyRepository(s)
+        self.audit = SqlAuditRepository(s)
+        self.models = SqlModelRepository(s)
+        self.versions = SqlVersionRepository(s)
+        self.uploads = SqlUploadRepository(s)
         return self
 
     async def __aexit__(
