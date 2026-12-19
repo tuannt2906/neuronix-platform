@@ -15,6 +15,9 @@ UV      ?= uv
 RUN     := $(UV) run --frozen
 COMPOSE := docker compose -f deploy/compose/compose.yaml $(if $(wildcard .env),--env-file .env,)
 LONG_RUNNING := postgres redis s3 api gateway worker
+# The worker starts model containers through the host's Docker socket, so its user needs the
+# socket's group (compose.yaml: group_add). Falls back to 0, which works on Docker Desktop.
+export DOCKER_GID ?= $(shell stat -c %g /var/run/docker.sock 2>/dev/null || echo 0)
 PROFILES ?=
 COMPOSE_PROFILES_ARGS := $(foreach p,$(PROFILES),--profile $(p))
 
